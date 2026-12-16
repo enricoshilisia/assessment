@@ -1,0 +1,126 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "cps-assess"
+version = "0.1.0"
+description = "CPS Assessment Platform — API-driven customer assessment, scoring and reporting"
+readme = "BUILD_PLAN.md"
+requires-python = ">=3.12,<3.13"
+license = { text = "Proprietary" }
+authors = [{ name = "Enrico Shilisia", email = "enrico@cps.co.ke" }]
+
+# BUILD_PLAN §3 names "Django 5.1 LTS". 5.1 is not an LTS release — the current
+# LTS line is 5.2 (extended support to April 2028). Pinned to 5.2 deliberately.
+dependencies = [
+    "Django==5.2.7",
+    "django-environ==0.12.0",
+    "django-htmx==1.23.0",
+    "Pillow==11.3.0",
+    "PyYAML==6.0.2",
+    "python-dateutil==2.9.0.post0",
+    "whitenoise==6.9.0",
+
+    # Async
+    "celery==5.5.3",
+    "redis==5.2.1",
+    "django-celery-beat==2.8.1",
+    "django-celery-results==2.6.0",
+
+    # Sandboxed scoring expressions — never eval(). BUILD_PLAN §5.4
+    "simpleeval==1.0.3",
+
+    # Reporting. BUILD_PLAN §3, §10
+    "docxtpl==0.20.1",
+    "python-docx==1.2.0",
+    "matplotlib==3.10.6",
+
+    # Staff SSO against Entra ID. BUILD_PLAN §3
+    "mozilla-django-oidc==4.0.1",
+
+    # Interim Excel export of collection runs, pending the Word/PDF template.
+    "openpyxl==3.1.5",
+]
+
+[project.optional-dependencies]
+# PostgreSQL 16 target (BUILD_PLAN §3). Local dev currently runs SQLite;
+# set DATABASE_URL to a postgres:// DSN and install this extra to switch.
+postgres = [
+    "psycopg[binary]==3.2.9",
+]
+
+# Microsoft Graph / Azure collector SDKs. BUILD_PLAN §6.
+collectors = [
+    "msgraph-sdk==1.44.0",
+    "azure-identity==1.25.1",
+    # Raw ARM REST (apps/collectors/azure/rest.py) and DMARC/SPF lookups.
+    "requests==2.34.2",
+    "dnspython==2.7.0",
+    "azure-mgmt-resource==24.0.0",
+    "azure-mgmt-storage==22.2.0",
+    "azure-mgmt-keyvault==11.0.0",
+    "azure-mgmt-subscription==3.1.1",
+    "azure-mgmt-managementgroups==1.0.0",
+    "azure-mgmt-authorization==4.0.0",
+    "azure-mgmt-policyinsights==1.0.0",
+    "azure-mgmt-network==28.1.0",
+    "azure-mgmt-compute==34.1.0",
+    "azure-mgmt-monitor==6.0.2",
+    "azure-mgmt-sql==3.0.1",
+    "azure-mgmt-recoveryservices==3.1.0",
+    "azure-mgmt-cognitiveservices==13.6.0",
+    "azure-keyvault-secrets==4.9.0",
+    "azure-keyvault-certificates==4.9.0",
+    "azure-storage-blob==12.24.0",
+]
+
+dev = [
+    "pytest==8.4.2",
+    "pytest-django==4.11.1",
+    "pytest-cov==6.2.1",
+    "factory-boy==3.3.3",
+    "vcrpy==7.0.0",
+    "ruff==0.14.0",
+    "django-debug-toolbar==6.0.0",
+]
+
+prod = [
+    "gunicorn==23.0.0",
+    "sentry-sdk==2.35.0",
+]
+
+[tool.setuptools]
+# Django project layout, not an installable package tree.
+packages = []
+
+# --------------------------------------------------------------------------
+# Tooling
+# --------------------------------------------------------------------------
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+extend-exclude = ["*/migrations/*", "cpvenv"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "UP", "B", "DJ", "C4", "SIM"]
+ignore = [
+    "E501",    # line length is handled by the formatter
+    "B008",    # function call in default arg — common in Django
+    "DJ001",   # null=True on CharField — used deliberately for nullable FKs/choices
+]
+
+[tool.ruff.lint.isort]
+known-first-party = ["apps", "config"]
+
+[tool.pytest.ini_options]
+DJANGO_SETTINGS_MODULE = "config.settings.dev"
+python_files = ["test_*.py", "tests.py"]
+testpaths = ["tests", "apps"]
+addopts = "--strict-markers -ra"
+filterwarnings = ["ignore::DeprecationWarning"]
+
+[tool.coverage.run]
+source = ["apps", "config"]
+omit = ["*/migrations/*", "*/tests/*", "*/test_*.py"]

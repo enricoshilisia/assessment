@@ -1,0 +1,15 @@
+{
+  "name": "cps-assess",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Tailwind build pipeline for the CPS Assessment Platform console",
+  "scripts": {
+    "build:css": "tailwindcss -i ./static/src/input.css -o ./static/css/app.css --minify",
+    "watch:css": "tailwindcss -i ./static/src/input.css -o ./static/css/app.css --watch"
+  },
+  "devDependencies": {
+    "@tailwindcss/cli": "^4.1.14",
+    "htmx.org": "^2.0.4",
+    "tailwindcss": "^4.1.14"
+  }
+}

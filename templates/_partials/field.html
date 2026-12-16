@@ -1,0 +1,38 @@
+{% comment %}
+One form field, Fluent style: label above, control, hint, then errors.
+Checkboxes invert to control-then-label, as they do in the Entra portal.
+{% endcomment %}
+{% if field.field.widget.input_type == "checkbox" %}
+  <div class="flex items-start gap-2.5">
+    <div class="pt-0.5">{{ field }}</div>
+    <div>
+      <label for="{{ field.id_for_label }}"
+             class="cursor-pointer text-sm text-neutral-grey14">{{ field.label }}</label>
+      {% if field.help_text %}<p class="hint">{{ field.help_text }}</p>{% endif %}
+      {% for error in field.errors %}
+        <p class="mt-1 text-xs font-semibold text-status-danger">{{ error }}</p>
+      {% endfor %}
+    </div>
+  </div>
+{% else %}
+  <div>
+    <label class="label" for="{{ field.id_for_label }}">
+      {{ field.label }}
+      {% if field.field.required %}
+        <span class="text-status-danger" aria-hidden="true">*</span>
+        <span class="sr-only">(required)</span>
+      {% endif %}
+    </label>
+    <div class="mt-1.5">{{ field }}</div>
+    {% if field.help_text %}<p class="hint">{{ field.help_text }}</p>{% endif %}
+    {% for error in field.errors %}
+      <p class="mt-1 flex items-start gap-1 text-xs font-semibold text-status-danger">
+        <svg width="12" height="12" viewBox="0 0 12 12" fill="currentColor"
+             class="mt-0.5 shrink-0" aria-hidden="true">
+          <path d="M6 1a5 5 0 100 10A5 5 0 006 1zm0 2.5a.5.5 0 01.5.5v2.5a.5.5 0 01-1 0V4a.5.5 0 01.5-.5zM6 8.75a.6.6 0 110-1.2.6.6 0 010 1.2z"/>
+        </svg>
+        {{ error }}
+      </p>
+    {% endfor %}
+  </div>
+{% endif %}

@@ -1,0 +1,134 @@
+{% extends "base.html" %}
+{% block title %}Generate report · {{ engagement.reference }}{% endblock %}
+
+{% block breadcrumb %}
+  <span>/</span>
+  <a href="{% url 'engagements:list' %}" class="breadcrumb-link">Engagements</a>
+  <span>/</span>
+  <a href="{% url 'engagements:detail' engagement.pk %}"
+     class="breadcrumb-link">{{ engagement.reference }}</a>
+  <span>/</span><span>Generate report</span>
+{% endblock %}
+
+{% block content %}
+<div class="mt-3">
+  <h1 class="page-title">Generate report</h1>
+  <p class="page-subtitle">
+    {{ engagement.customer.name }} · {{ engagement.title }}
+  </p>
+</div>
+
+{% if not templates %}
+  <div class="message-bar-error mt-4">
+    <div>
+      <p class="font-semibold">No report template</p>
+      <p class="mt-1">
+        docxtpl renders into a Word template, so one must exist. Create an
+        unbranded default that implements the placeholder contract:
+      </p>
+      <pre class="code-block mt-2">manage.py seed_report_template</pre>
+      <p class="mt-2">
+        Replace it with the CPS-branded template once that exists — upload it in
+        the admin and mark it default.
+      </p>
+    </div>
+  </div>
+{% endif %}
+
+{% if not scored %}
+  <div class="message-bar-error mt-4">
+    <div>
+      <p class="font-semibold">Nothing has been scored</p>
+      <p class="mt-1">
+        A report is built from findings, and findings come from scoring collected
+        evidence against a published framework. Run collection, then score the
+        assessment.
+      </p>
+      <a href="{% url 'engagements:detail' engagement.pk %}" class="btn-secondary mt-3">
+        Back to the engagement
+      </a>
+    </div>
+  </div>
+{% endif %}
+
+<form method="post" class="mt-5 max-w-2xl">
+  {% csrf_token %}
+
+  <section class="card">
+    <h2 class="card-header">Template</h2>
+    <div class="p-5">
+      {% for template in templates %}
+        <label class="flex items-start gap-3 rounded border border-neutral-grey88 p-3
+                      {% if not forloop.first %}mt-2{% endif %} cursor-pointer
+                      hover:bg-neutral-grey96">
+          <input type="radio" name="template" value="{{ template.pk }}"
+                 class="mt-1 h-4 w-4 text-brand-80"
+                 {% if template.is_default %}checked{% endif %}>
+          <span>
+            <span class="font-semibold text-neutral-grey14">{{ template.name }}</span>
+            {% if template.is_default %}<span class="chip-info ml-1">default</span>{% endif %}
+            <span class="block text-xs text-neutral-grey38">
+              {{ template.get_kind_display }} · version {{ template.version }}
+            </span>
+          </span>
+        </label>
+      {% empty %}
+        <p class="text-sm text-neutral-grey38">None available.</p>
+      {% endfor %}
+    </div>
+  </section>
+
+  <section class="card mt-4">
+    <h2 class="card-header">Assessments to include</h2>
+    <div class="p-5">
+      {% for assessment in scored %}
+        <label class="flex items-start gap-3 rounded border border-neutral-grey88 p-3
+                      {% if not forloop.first %}mt-2{% endif %} cursor-pointer
+                      hover:bg-neutral-grey96">
+          <input type="checkbox" name="assessments" value="{{ assessment.pk }}" checked
+                 class="mt-1 h-4 w-4 rounded text-brand-80">
+          <span>
+            <span class="font-semibold text-neutral-grey14">{{ assessment.framework }}</span>
+            <span class="block text-xs text-neutral-grey38">
+              {{ assessment.tenant }} · score {{ assessment.overall_score|default:"—" }}
+              {% if assessment.verdict %} · {{ assessment.verdict }}{% endif %}
+            </span>
+          </span>
+        </label>
+      {% empty %}
+        <p class="text-sm text-neutral-grey38">No scored assessment on this engagement.</p>
+      {% endfor %}
+
+      {% if unscored %}
+        <p class="hint mt-4">
+          {{ unscored|length }} assessment{{ unscored|length|pluralize }} on this engagement
+          {{ unscored|length|pluralize:"is,are" }} not scored and cannot be included.
+        </p>
+      {% endif %}
+    </div>
+  </section>
+
+  <div class="mt-5 flex items-center gap-2">
+    <button type="submit" class="btn-primary"
+            {% if not templates or not scored %}disabled{% endif %}>
+      Generate
+    </button>
+    <a href="{% url 'engagements:detail' engagement.pk %}" class="btn-secondary">Cancel</a>
+  </div>
+</form>
+
+<aside class="mt-6 max-w-2xl card p-5">
+  <h2 class="text-sm font-semibold text-neutral-grey14">What gets produced</h2>
+  <p class="mt-2 text-xs text-neutral-grey38">
+    A Word document rendered from the template, then a PDF converted from that same
+    Word file so the two cannot disagree. Every number is injected by template
+    substitution — never generated — and the report carries an evidence annex
+    naming the API response and timestamp behind each finding, plus a data quality
+    annex for anything two sources disagreed about.
+  </p>
+  <p class="mt-2 text-xs text-neutral-grey38">
+    PDF conversion needs LibreOffice. Without it the Word document still generates
+    and the PDF is skipped with a recorded reason.
+  </p>
+</aside>
+{% endblock %}

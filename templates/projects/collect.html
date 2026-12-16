@@ -1,0 +1,87 @@
+{% extends "projects/base.html" %}
+
+{% block tab %}
+<div class="command-bar">
+  {% if can_edit and "run_collection" in can %}
+    <form method="post" action="{% url 'engagements:start_collection' project.pk %}">
+      {% csrf_token %}
+      <button class="command-btn-primary" {% if not tenants %}disabled{% endif %}>
+        <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+          <path d="M4.5 2.6a.5.5 0 01.76-.43l7 5.4a.5.5 0 010 .86l-7 5.4A.5.5 0 014.5 13.4V2.6z"/>
+        </svg>
+        {% if latest_run %}Run again{% else %}Start collection{% endif %}
+      </button>
+    </form>
+  {% endif %}
+  {% if latest_run %}
+    <a href="{% url 'collectors:run_data' latest_run.pk %}" class="command-btn">Analysis</a>
+    <a href="{% url 'collectors:export_run_xlsx' latest_run.pk %}" class="command-btn">
+      Export to Excel
+    </a>
+  {% endif %}
+</div>
+
+{% if not latest_run %}
+  <div class="card-pad mt-5 text-center">
+    <p class="font-semibold text-neutral-grey14">Nothing collected yet</p>
+    <p class="mx-auto mt-1 max-w-lg text-sm text-neutral-grey38">
+      Collection reads the customer's environment through the Microsoft APIs — no
+      questionnaires, no forms. One run serves every framework on this project.
+    </p>
+    {% if not tenants %}
+      <p class="mt-3 text-sm text-status-warning">
+        Add a tenant and obtain consent first.
+      </p>
+    {% endif %}
+  </div>
+{% else %}
+  {# The live-progress fragment carries its own polling and stops on a terminal state. #}
+  <div hx-get="{% url 'collectors:run_progress' latest_run.pk %}"
+       hx-trigger="load"
+       hx-swap="innerHTML">
+    <div class="card-pad mt-5 text-center text-sm text-neutral-grey38">
+      Loading collection status…
+    </div>
+  </div>
+{% endif %}
+
+{% if runs|length > 1 %}
+  <section class="card mt-5 overflow-hidden">
+    <div class="card-header">Earlier runs</div>
+    <table class="table-base">
+      <thead class="table-head">
+        <tr>
+          <th class="table-cell">Run</th>
+          <th class="table-cell">Tenant</th>
+          <th class="table-cell">Status</th>
+          <th class="table-cell">Triggered by</th>
+          <th class="table-cell text-right">Started</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for run in runs %}
+          {% if not forloop.first %}
+            <tr class="table-row">
+              <td class="table-cell">
+                <a href="{% url 'collectors:run_detail' run.pk %}"
+                   class="text-brand-70 hover:underline">#{{ run.pk }}</a>
+              </td>
+              <td class="table-cell text-neutral-grey38">{{ run.tenant.label }}</td>
+              <td class="table-cell">
+                {% if run.status == "complete" %}<span class="chip-ok">Complete</span>
+                {% elif run.status == "partial" %}<span class="chip-medium">Partial</span>
+                {% elif run.status == "failed" %}<span class="chip-critical">Failed</span>
+                {% else %}<span class="chip-info">{{ run.get_status_display }}</span>{% endif %}
+              </td>
+              <td class="table-cell text-neutral-grey38">{{ run.triggered_by|default:"—" }}</td>
+              <td class="table-cell text-right text-xs text-neutral-grey56">
+                {{ run.started_at|date:"j M Y H:i"|default:"—" }}
+              </td>
+            </tr>
+          {% endif %}
+        {% endfor %}
+      </tbody>
+    </table>
+  </section>
+{% endif %}
+{% endblock %}

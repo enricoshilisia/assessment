@@ -1,0 +1,139 @@
+{% extends "base.html" %}
+{% block title %}Findings{% endblock %}
+
+{% block content %}
+<h1 class="text-2xl font-semibold text-neutral-grey14">Findings</h1>
+{% if assessment %}
+  <p class="mt-1 text-sm text-neutral-grey38">
+    {{ assessment.framework.name }} · {{ assessment.engagement.customer.name }}
+    · <a href="{% url 'findings:list' %}" class="text-brand-70 hover:underline">all assessments</a>
+  </p>
+{% endif %}
+
+<form method="get" class="mt-4 flex flex-wrap gap-3">
+  {% if filters.assessment %}
+    <input type="hidden" name="assessment" value="{{ filters.assessment }}">
+  {% endif %}
+  <select name="status" class="field max-w-[12rem]">
+    <option value="">All results</option>
+    {% for value, label in statuses %}
+      <option value="{{ value }}" {% if filters.status == value %}selected{% endif %}>{{ label }}</option>
+    {% endfor %}
+  </select>
+  <select name="severity" class="field max-w-[12rem]">
+    <option value="">All severities</option>
+    {% for value, label in severities %}
+      <option value="{{ value }}" {% if filters.severity == value %}selected{% endif %}>
+        {{ label }}
+      </option>
+    {% endfor %}
+  </select>
+  <select name="provenance" class="field max-w-[12rem]">
+    <option value="">All provenance</option>
+    <option value="verified" {% if filters.provenance == "verified" %}selected{% endif %}>Verified</option>
+    <option value="stated" {% if filters.provenance == "stated" %}selected{% endif %}>Stated</option>
+    <option value="inferred" {% if filters.provenance == "inferred" %}selected{% endif %}>Inferred</option>
+  </select>
+  <button class="btn-primary">Filter</button>
+</form>
+
+<div class="mt-6 space-y-3">
+  {% for finding in findings %}
+    <div class="card-pad">
+      <div class="flex items-start justify-between gap-4">
+        <div class="min-w-0">
+          <div class="flex flex-wrap items-center gap-2">
+            <span class="font-mono text-xs text-neutral-grey38">{{ finding.control.code }}</span>
+            <span class="{{ finding.status_chip }}">{{ finding.status_label }}</span>
+            {% if finding.status == "investigate" %}
+              <span class="chip-medium" title="Provisional severity until a consultant concludes">
+                {{ finding.get_final_severity_display }}
+              </span>
+            {% endif %}
+            {% if finding.is_quick_win %}<span class="chip-ok">Quick win</span>{% endif %}
+            <span class="chip-info">{{ finding.get_provenance_display }}</span>
+            {% if finding.is_blocking %}<span class="chip-critical">Blocking</span>{% endif %}
+            {% if finding.is_overridden %}<span class="chip-medium">Overridden</span>{% endif %}
+          </div>
+          <h2 class="mt-2 font-medium text-neutral-grey14">{{ finding.title }}</h2>
+          {% if finding.control.external_reference or finding.user_impact %}
+            <p class="mt-0.5 text-xs text-neutral-grey56">
+              {{ finding.control.external_reference }}
+              {% if finding.control.external_reference and finding.user_impact %}·{% endif %}
+              {% if finding.user_impact %}User impact {{ finding.get_user_impact_display|lower }}{% endif %}
+              {% if finding.control.implementation_cost %}
+                · effort {{ finding.control.get_implementation_cost_display|lower }}
+              {% endif %}
+            </p>
+          {% endif %}
+          <p class="mt-1 text-sm text-neutral-grey38">{{ finding.observation }}</p>
+          {% if finding.recommendation %}
+            <p class="mt-2 text-sm text-neutral-grey26">
+              <span class="font-medium">Recommendation:</span> {{ finding.recommendation }}
+            </p>
+          {% endif %}
+          {% if finding.jurisdiction_note %}
+            <p class="mt-2 rounded bg-neutral-grey96 p-2 text-xs text-neutral-grey26">
+              <span class="font-medium">Jurisdiction:</span> {{ finding.jurisdiction_note }}
+            </p>
+          {% endif %}
+        </div>
+        <div class="shrink-0 text-right">
+          <div class="text-lg font-semibold text-neutral-grey14">
+            {{ finding.final_score|default:"—" }}
+          </div>
+          <div class="text-xs text-neutral-grey56">{{ finding.control.pillar.name }}</div>
+        </div>
+      </div>
+
+      {% comment %}
+      Not licensed and not assessed have no evidence to override; a score
+      cannot conjure either. Investigate is where the consultant concludes.
+      {% endcomment %}
+      {% if "override_score" in can and finding.status != "not_licensed" and finding.status != "not_assessed" %}
+        <details class="mt-4" {% if finding.status == "investigate" %}open{% endif %}>
+          <summary class="cursor-pointer text-sm text-brand-70">
+            {% if finding.status == "investigate" %}Record conclusion{% else %}Override score{% endif %}
+          </summary>
+          <form method="post" action="{% url 'findings:override_score' finding.pk %}"
+                class="mt-3 flex flex-wrap items-end gap-2">
+            {% csrf_token %}
+            <div>
+              <label class="label">Score</label>
+              <input type="number" step="0.01" name="score" class="field w-24"
+                     value="{{ finding.final_score|default:0 }}">
+            </div>
+            <div>
+              <label class="label">Severity</label>
+              <select name="severity" class="field w-36">
+                {% for value, label in severities %}
+                  <option value="{{ value }}"
+                    {% if finding.final_severity == value %}selected{% endif %}>{{ label }}</option>
+                {% endfor %}
+              </select>
+            </div>
+            <div class="grow">
+              <label class="label">Reason (required)</label>
+              <input type="text" name="reason" class="field" required
+                     placeholder="{% if finding.status == 'investigate' %}e.g. Splunk ingests Entra and Defender logs — confirmed with SOC lead{% else %}Compensating control observed on site, etc.{% endif %}">
+            </div>
+            <button class="btn-primary">Override</button>
+          </form>
+          <p class="hint">
+            {% if finding.status == "investigate" %}
+              Choose Informational to record a pass, or a severity to record a failure.
+              The conclusion and reason are kept in the audit trail.
+            {% else %}
+              The machine score is retained in the audit trail. Reports show the adjusted value.
+            {% endif %}
+          </p>
+        </details>
+      {% endif %}
+    </div>
+  {% empty %}
+    <div class="card-pad text-center text-neutral-grey38">
+      No findings match. Findings appear once an assessment has been scored.
+    </div>
+  {% endfor %}
+</div>
+{% endblock %}

@@ -1,0 +1,70 @@
+{% extends "base.html" %}
+{% block title %}{{ report.reference }}{% endblock %}
+
+{% block content %}
+<div class="flex items-start justify-between">
+  <div>
+    <h1 class="text-2xl font-semibold text-neutral-grey14">{{ report.reference }}</h1>
+    <p class="mt-1 text-sm text-neutral-grey38">
+      {{ report.engagement.customer.name }} · {{ report.engagement.title }}
+      · version {{ report.version }}
+    </p>
+  </div>
+  <span class="chip-info">{{ report.get_status_display }}</span>
+</div>
+
+{% if report.generation_error %}
+  <div class="mt-4 rounded border border-status-warning bg-status-warning-bg p-3 text-sm text-[#8a5700]">
+    {{ report.generation_error }}
+  </div>
+{% endif %}
+
+{% comment %}
+Generation status and the download links live in the polled fragment, so a
+report that is still rendering updates itself rather than sitting on
+"Generating" until someone refreshes.
+{% endcomment %}
+{% include "reporting/_progress.html" with is_generating=report.is_generating %}
+
+<div class="mt-6 flex flex-wrap gap-2">
+  {% if report.status == "draft" %}
+    <form method="post" action="{% url 'reporting:submit_for_review' report.pk %}">
+      {% csrf_token %}<button class="btn-primary">Submit for review</button>
+    </form>
+  {% endif %}
+  {% if can_approve %}
+    <form method="post" action="{% url 'reporting:approve' report.pk %}">
+      {% csrf_token %}<button class="btn-primary">Approve</button>
+    </form>
+  {% endif %}
+  {% if report.status == "approved" and "approve_report" in can %}
+    <form method="post" action="{% url 'reporting:issue' report.pk %}">
+      {% csrf_token %}<button class="btn-primary">Issue</button>
+    </form>
+  {% endif %}
+</div>
+
+{% if unreviewed_ai %}
+  <section class="mt-8 card-pad border-status-warning bg-status-warning-bg">
+    <h2 class="font-semibold text-neutral-grey14">AI narrative awaiting review</h2>
+    <p class="hint text-[#8a5700]">
+      This report cannot be approved until every AI-generated block has been read and
+      marked reviewed by a named consultant.
+    </p>
+    <ul class="mt-4 space-y-3">
+      {% for finding in unreviewed_ai %}
+        <li class="border-b border-status-warning pb-3">
+          <div class="font-mono text-xs text-neutral-grey38">{{ finding.control.code }}</div>
+          <p class="mt-1 text-sm text-neutral-grey26">{{ finding.ai_narrative }}</p>
+          <form method="post" action="{% url 'reporting:mark_ai_reviewed' report.pk %}"
+                class="mt-2">
+            {% csrf_token %}
+            <input type="hidden" name="finding" value="{{ finding.pk }}">
+            <button class="btn-secondary">Mark reviewed</button>
+          </form>
+        </li>
+      {% endfor %}
+    </ul>
+  </section>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,147 @@
+{% extends "base.html" %}
+{% block title %}Collection run {{ run.pk }}{% endblock %}
+
+{% block breadcrumb %}
+  <span>/</span>
+  <a href="{% url 'collectors:run_list' %}" class="breadcrumb-link">Collection runs</a>
+  <span>/</span><span>Run {{ run.pk }}</span>
+{% endblock %}
+
+{% block content %}
+<div class="mt-3 flex flex-wrap items-start justify-between gap-3">
+  <div>
+    <h1 class="page-title">Collection run {{ run.pk }}</h1>
+    <p class="page-subtitle">
+      {{ run.tenant.customer.name }} · {{ run.tenant.label }} ·
+      started by {{ run.triggered_by }}
+    </p>
+  </div>
+  {% if run.status == "complete" %}<span class="chip-ok">{{ run.get_status_display }}</span>
+  {% elif run.status == "partial" %}<span class="chip-medium">{{ run.get_status_display }}</span>
+  {% elif run.status == "failed" %}<span class="chip-critical">{{ run.get_status_display }}</span>
+  {% elif run.status == "stopped" %}<span class="chip-medium">{{ run.get_status_display }}</span>
+  {% elif run.status == "paused" %}<span class="chip-low">{{ run.get_status_display }}</span>
+  {% else %}<span class="chip-info">{{ run.get_status_display }}</span>{% endif %}
+</div>
+
+<div class="command-bar mt-4">
+  <a href="{% url 'collectors:run_data' run.pk %}" class="command-btn-primary">
+    <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+      <path d="M2 13.5V9a.5.5 0 011 0v4.5h1.5V6a.5.5 0 011 0v7.5H7V3a.5.5 0 011 0v10.5h1.5V7a.5.5 0 011 0v6.5H12V10a.5.5 0 011 0v3.5h1a.5.5 0 010 1H1.5a.5.5 0 010-1H2z"/>
+    </svg>
+    Analysis
+  </a>
+  <a href="{% url 'collectors:export_run_xlsx' run.pk %}" class="command-btn">
+    <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+      <path d="M8 1a.5.5 0 01.5.5v7.8l2.15-2.15a.5.5 0 01.7.7l-3 3a.5.5 0 01-.7 0l-3-3a.5.5 0 11.7-.7L7.5 9.3V1.5A.5.5 0 018 1zM2.5 11a.5.5 0 01.5.5v1.5h10v-1.5a.5.5 0 011 0V13a1 1 0 01-1 1H3a1 1 0 01-1-1v-1.5a.5.5 0 01.5-.5z"/>
+    </svg>
+    Export to Excel
+  </a>
+
+  {# Only when the run actually collected usage data — a link to an empty #}
+  {# licence position is worse than no link. #}
+  {% with usage_run=run.usage_runs.first %}
+    {% if usage_run %}
+      <a href="{% url 'usage:run_detail' usage_run.pk %}" class="command-btn">
+        <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+          <path d="M2 2.5A.5.5 0 012.5 2h11a.5.5 0 01.5.5v11a.5.5 0 01-.5.5h-11a.5.5 0 01-.5-.5v-11zm1 .5v10h10V3H3zm1.5 6a.5.5 0 011 0v2a.5.5 0 01-1 0v-2zm2.5-3a.5.5 0 011 0v5a.5.5 0 01-1 0V6zm2.5 2a.5.5 0 011 0v3a.5.5 0 01-1 0V8z"/>
+        </svg>
+        Licence position
+      </a>
+    {% endif %}
+  {% endwith %}
+
+  {% if healthy_services and "run_collection" in can and not run.is_live %}
+    <form method="post" action="{% url 'collectors:rerun_scoped' run.pk %}" class="inline">
+      {% csrf_token %}
+      <button class="command-btn" type="submit">
+        <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+          <path d="M13.5 8a5.5 5.5 0 11-1.6-3.9.5.5 0 11-.7.7A4.5 4.5 0 108 12.5a.5.5 0 010 1A5.5 5.5 0 012.5 8a5.5 5.5 0 0111 0z"/>
+          <path d="M12.5 2a.5.5 0 01.5.5V5a.5.5 0 01-.5.5H10a.5.5 0 010-1h2V2.5a.5.5 0 01.5-.5z"/>
+        </svg>
+        Re-run reachable only ({{ healthy_services|join:", " }})
+      </button>
+    </form>
+  {% endif %}
+
+  <a href="{% url 'connections:tenant_detail' run.tenant.pk %}" class="command-btn">
+    Connection status
+  </a>
+
+  {% comment %}
+  Finished runs only. The service refuses a run that assessments were scored
+  from or that holds the tenant's current evidence, and says why.
+  {% endcomment %}
+  {% if "run_collection" in can and not run.is_live %}
+    <form method="post" action="{% url 'collectors:run_delete' run.pk %}" class="inline"
+          onsubmit="return confirm('Delete collection run {{ run.pk }} and its results? This cannot be undone.');">
+      {% csrf_token %}
+      <button class="command-btn text-status-danger" type="submit">Delete run</button>
+    </form>
+  {% endif %}
+</div>
+
+{% if has_failures %}
+  <div class="message-bar-warning mt-4">
+    <div>
+      <p class="font-semibold">Some collectors did not run</p>
+      <p class="mt-1">
+        The sections they answer are absent from this run and from any export —
+        never silently scored as a pass. Fix the connection, or re-run scoped to
+        what is reachable.
+      </p>
+    </div>
+  </div>
+{% endif %}
+
+{% comment %}
+Live progress. The fragment carries its own hx- attributes and swaps itself,
+so it must not be wrapped in a second polling container.
+{% endcomment %}
+{% include "collectors/_progress.html" with progress=run.progress %}
+
+{% if lz_pattern %}
+<section class="mt-8 card-pad">
+  <h2 class="font-semibold text-neutral-grey14">Landing zone pattern</h2>
+  <div class="mt-3 flex flex-wrap items-center gap-3 text-sm">
+    <span class="chip-info">{{ lz_pattern.get_pattern_display }}</span>
+    <span class="text-neutral-grey38">{{ lz_pattern.confidence|floatformat:2 }} confidence</span>
+    {% if lz_pattern.topology %}
+      <span class="text-neutral-grey38">Topology: {{ lz_pattern.topology }}</span>
+    {% endif %}
+    {% if lz_pattern.deployment_method %}
+      <span class="text-neutral-grey38">Deployed via: {{ lz_pattern.deployment_method }}</span>
+    {% endif %}
+  </div>
+  <p class="hint">
+    Conformance is assessed against the pattern detected, not against Microsoft's
+    template. A sound custom estate is not a non-compliant one.
+  </p>
+  {% if lz_pattern.deployment_method == "terraform" %}
+    <p class="mt-3 rounded border border-status-warning bg-status-warning-bg p-3 text-xs text-[#8a5700]">
+      This estate is Terraform-managed. Remediation must go through the pipeline —
+      portal changes will be reverted on the next apply.
+    </p>
+  {% endif %}
+</section>
+{% endif %}
+
+{% if quality_flags %}
+<section class="mt-8 card-pad border-status-warning">
+  <h2 class="font-semibold text-neutral-grey14">Data quality flags</h2>
+  <p class="hint">
+    Two sources disagreed. The platform flags rather than silently choosing; these
+    appear in the report's verification annex.
+  </p>
+  <ul class="mt-3 space-y-3">
+    {% for flag in quality_flags %}
+      <li class="text-sm">
+        <span class="chip-medium">{{ flag.get_severity_display }}</span>
+        <span class="ml-2 text-neutral-grey26">{{ flag.description }}</span>
+        <pre class="mt-1 overflow-x-auto rounded bg-neutral-grey96 p-2 text-xs text-neutral-grey38">{{ flag.values }}</pre>
+      </li>
+    {% endfor %}
+  </ul>
+</section>
+{% endif %}
+{% endblock %}

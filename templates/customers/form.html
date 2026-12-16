@@ -1,0 +1,90 @@
+{% extends "base.html" %}
+{% block title %}{% if form.instance.pk %}Edit {{ form.instance.name }}{% else %}New customer{% endif %} · {{ PLATFORM_NAME }}{% endblock %}
+
+{% block breadcrumb %}
+  <span>/</span>
+  <a href="{% url 'customers:list' %}" class="breadcrumb-link">Customers</a>
+  <span>/</span>
+  <span>{% if form.instance.pk %}{{ form.instance.name }}{% else %}New customer{% endif %}</span>
+{% endblock %}
+
+{% block content %}
+<div class="mt-3">
+  <h1 class="page-title">
+    {% if form.instance.pk %}Edit customer{% else %}New customer{% endif %}
+  </h1>
+  <p class="page-subtitle">
+    A customer is the organisation CPS is engaged by. Tenants, engagements and
+    findings all hang off this record.
+  </p>
+</div>
+
+<form method="post" enctype="multipart/form-data" class="mt-5 max-w-3xl" novalidate>
+  {% csrf_token %}
+
+  {% if form.non_field_errors %}
+    <div class="message-bar-error mb-4">
+      <div>
+        {% for error in form.non_field_errors %}<p>{{ error }}</p>{% endfor %}
+      </div>
+    </div>
+  {% endif %}
+
+  {# ---- Identity ---- #}
+  <section class="card">
+    <h2 class="card-header">Identity</h2>
+    <div class="space-y-5 p-5">
+      {% include "_partials/field.html" with field=form.name %}
+      {% include "_partials/field.html" with field=form.legal_name %}
+      <div class="grid gap-5 sm:grid-cols-2">
+        {% include "_partials/field.html" with field=form.country %}
+        {% include "_partials/field.html" with field=form.industry %}
+      </div>
+      {% include "_partials/field.html" with field=form.size_band %}
+    </div>
+  </section>
+
+  {# ---- Branding ---- #}
+  <section class="card mt-4">
+    <h2 class="card-header">Branding</h2>
+    <div class="space-y-5 p-5">
+      <p class="text-xs text-neutral-grey38">
+        Used in generated deliverables. The report template controls placement —
+        the platform never repositions anything.
+      </p>
+      {% include "_partials/field.html" with field=form.logo %}
+      {% if form.instance.logo %}
+        <div class="flex items-center gap-3 rounded border border-neutral-grey88
+                    bg-neutral-grey96 p-3">
+          <img src="{{ form.instance.logo.url }}" alt="Current logo"
+               class="h-10 w-auto max-w-[160px] object-contain">
+          <span class="text-xs text-neutral-grey38">Current logo</span>
+        </div>
+      {% endif %}
+      {% include "_partials/field.html" with field=form.primary_colour %}
+    </div>
+  </section>
+
+  {# ---- Ownership and structure ---- #}
+  <section class="card mt-4">
+    <h2 class="card-header">Ownership and structure</h2>
+    <div class="space-y-5 p-5">
+      {% include "_partials/field.html" with field=form.account_manager %}
+      {% include "_partials/field.html" with field=form.is_group %}
+      {% include "_partials/field.html" with field=form.parent %}
+      {% include "_partials/field.html" with field=form.notes %}
+    </div>
+  </section>
+
+  <div class="sticky bottom-0 mt-5 flex items-center gap-2 border-t
+              border-neutral-grey88 bg-neutral-grey98/95 py-4 backdrop-blur">
+    <button type="submit" class="btn-primary">
+      {% if form.instance.pk %}Save changes{% else %}Create customer{% endif %}
+    </button>
+    <a href="{% url 'customers:list' %}" class="btn-secondary">Cancel</a>
+    <span class="ml-auto text-xs text-neutral-grey56">
+      <span class="text-status-danger">*</span> Required
+    </span>
+  </div>
+</form>
+{% endblock %}

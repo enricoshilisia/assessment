@@ -1,0 +1,3012 @@
+# Zero Trust Assessment
+#
+# The CPS equivalent of Microsoft's Zero Trust Assessment (ZTA), answered from
+# the same API collection run as Copilot readiness and sovereignty. Covers the
+# five ZTA pillars — Identity, Devices, Data, Security Operations and Network —
+# grouped into CPS pillars so each roll-up is small enough to act on.
+#
+# Sources: Microsoft Graph (Entra, Intune, Defender, SharePoint), Azure
+# Resource Manager (network, Defender for Cloud, Sentinel) and the Tier B
+# Exchange/Purview sidecar. A source that could not be read leaves its
+# controls "Not assessed", never passed.
+#
+# Content, not code (§2.2). Every threshold here is a database edit.
+#
+# Conventions, in addition to those in copilot-readiness.yaml:
+#
+# - external_reference names the equivalent Microsoft ZTA test, so a customer
+#   who has run Microsoft's tool can reconcile the two reports line by line.
+#   ZTA is MIT-licensed (Copyright (c) Microsoft Corporation); its test IDs are
+#   cited, and its remediation guidance is paraphrased, never copied.
+# - user_impact and implementation_cost are ZTA's own ratings for that test.
+#   Together with severity they give the quick-wins view: high risk, low cost,
+#   low user impact.
+# - minimum_licence + licence_service_plans gate a control. A tenant without
+#   the plan is reported "Not licensed" and excluded from the score: it cannot
+#   have misconfigured a capability it does not own.
+# - outcome: investigate marks a rule whose condition the API shows but cannot
+#   judge. The finding is reported for a consultant and excluded from the score
+#   until someone overrides it into a pass or fail.
+#
+# Where CPS scoring deliberately differs from ZTA, the control says so in a
+# comment. Differences are allowed; unexplained ones are not.
+
+framework:
+  slug: zero-trust
+  name: Zero Trust Assessment
+  version: "1.0"
+  scoring_model: weighted_percentage
+  description: >
+    Assesses a Microsoft 365 tenant against Zero Trust principles — verify
+    explicitly, use least privilege, assume breach — by reading its identity,
+    device, data, email and Azure network configuration through Microsoft's
+    APIs. Controls are aligned with the
+    Microsoft Zero Trust Assessment and cite the equivalent test, and every
+    finding traces to an API response at a recorded time.
+
+pillars:
+  # ------------------------------------------------------------------
+  - code: ID-PRIV
+    name: Identity — privileged access
+    description: >
+      The accounts that can change everything. A compromised administrator is
+      not one user's data but the tenant's, so this pillar carries the most
+      weight.
+    weight: 2.0
+    order: 1
+    controls:
+      - code: ZT-PA-01
+        name: Administrators registered for MFA
+        intent: Every privileged account has a second factor registered.
+        weight: 2.0
+        evidence_source: collector
+        collector_key: entra.mfa_coverage
+        user_impact: low
+        implementation_cost: low
+        remediation: >
+          Register every privileged account for MFA, preferably a
+          phishing-resistant method, before any other identity work.
+        reference_url: https://learn.microsoft.com/entra/identity/role-based-access-control/best-practices
+        canonical_mappings:
+          - canonical: IAM-004
+            confidence: partial
+          - canonical: IAM-001
+            confidence: partial
+        scoring_rules:
+          - expression: admins_without_mfa > 0
+            score: 0
+            severity: critical
+            finding_text: >
+              {admins_without_mfa} of {admin_count} privileged accounts are not
+              registered for multi-factor authentication.
+          - expression: admins_without_mfa == 0
+            score: 100
+            severity: info
+            finding_text: All {admin_count} privileged accounts are registered for MFA.
+
+      - code: ZT-PA-02
+        name: Privileged accounts have phishing-resistant methods registered
+        intent: >
+          Administrators hold a method that survives adversary-in-the-middle
+          phishing — FIDO2 security key or passkey, Windows Hello for Business,
+          or certificate-based authentication.
+        weight: 1.5
+        evidence_source: collector
+        collector_key: entra.mfa_coverage
+        external_reference: Microsoft ZTA 21782
+        user_impact: low
+        implementation_cost: medium
+        remediation: >
+          Issue FIDO2 security keys or device-bound passkeys to every
+          administrator, using a Temporary Access Pass for the first
+          registration.
+        reference_url: https://learn.microsoft.com/entra/identity/authentication/how-to-plan-prerequisites-phishing-resistant-passwordless-authentication
+        canonical_mappings:
+          - canonical: IAM-002
+            confidence: exact
+        scoring_rules:
+          - expression: admins_without_phishing_resistant > 0
+            score: 20
+            severity: high
+            finding_text: >
+              {admins_without_phishing_resistant} of {admin_count} privileged
+              accounts have no phishing-resistant method registered. Their MFA
+              can be relayed by an adversary-in-the-middle phishing kit.
+          - expression: admins_without_phishing_resistant == 0
+            score: 100
+            severity: info
+            finding_text: >
+              All {admin_count} privileged accounts have a phishing-resistant
+              method registered.
+
+      - code: ZT-PA-03
+        name: Conditional Access requires phishing-resistant MFA for privileged roles
+        intent: >
+          Registration is not enforcement. A Conditional Access policy must
+          require a phishing-resistant authentication strength whenever a
+          privileged role signs in.
+        weight: 1.5
+        evidence_source: collector
+        collector_key: entra.conditional_access
+        external_reference: Microsoft ZTA 21783
+        user_impact: low
+        implementation_cost: medium
+        minimum_licence: Microsoft Entra ID P1
+        licence_service_plans: [AAD_PREMIUM, AAD_PREMIUM_P2]
+        remediation: >
+          Create a Conditional Access policy targeting the privileged directory
+          roles that grants access only with the built-in "Phishing-resistant
+          MFA" authentication strength. Exclude emergency access accounts.
+        reference_url: https://learn.microsoft.com/entra/identity/conditional-access/policy-admin-phish-resistant-mfa
+        canonical_mappings:
+          - canonical: IAM-002
+            confidence: exact
+        scoring_rules:
+          - expression: not global_admin_phishing_resistant
+            score: 0
+            severity: high
+            finding_text: >
+              No enabled Conditional Access policy requires phishing-resistant
+              authentication for Global Administrators. Roles without it:
+              {privileged_roles_without_phishing_resistant}.
+          - expression: privileged_roles_phishing_resistant < privileged_role_count
+            score: 60
+            severity: medium
+            finding_text: >
+              Phishing-resistant authentication is enforced for
+              {privileged_roles_phishing_resistant} of {privileged_role_count}
+              privileged roles. Not covered:
+              {privileged_roles_without_phishing_resistant}.
+
+      - code: ZT-PA-04
+        name: Global Administrator count within bounds
+        intent: Enough Global Administrators for resilience, few enough to defend.
+        weight: 1.0
+        evidence_source: collector
+        collector_key: graph.directory_roles
+        external_reference: Microsoft ZTA 21812
+        user_impact: low
+        implementation_cost: low
+        remediation: >
+          Move day-to-day administration to least-privileged roles (User,
+          Exchange, SharePoint, Security Administrator) and keep Global
+          Administrator for emergency access and a small named group.
+        reference_url: https://learn.microsoft.com/entra/identity/role-based-access-control/best-practices
+        canonical_mappings:
+          - canonical: IAM-004
+            confidence: exact
+        # ZTA fails only above eight. CPS also flags five to eight, which is
+        # Microsoft's own "fewer than five" guidance, at a lower severity.
+        scoring_rules:
+          - expression: global_admin_count > 8
+            score: 20
+            severity: high
+            finding_text: >
+              {global_admin_count} accounts hold Global Administrator. Each is a
+              path to full tenant compromise.
+          - expression: global_admin_count >= 5
+            score: 60
+            severity: medium
+            finding_text: >
+              {global_admin_count} accounts hold Global Administrator, above
+              Microsoft's guidance of fewer than five.
+          - expression: global_admin_count < 2
+            score: 50
+            severity: medium
+            finding_text: >
+              Only {global_admin_count} account holds Global Administrator. A
+              single lost credential locks the organisation out of its tenant.
+          - expression: global_admin_count >= 2
+            score: 100
+            severity: info
+            finding_text: "{global_admin_count} Global Administrators — within guidance."
+
+      - code: ZT-PA-05
+        name: Privileged role assignments are eligible, not standing
+        intent: >
+          Privilege is activated just in time through PIM rather than held
+          permanently. Two standing Global Administrators are allowed for
+          emergency access.
+        weight: 1.5
+        evidence_source: collector
+        collector_key: entra.pim
+        external_reference: Microsoft ZTA 21815, 21816
+        user_impact: low
+        implementation_cost: high
+        minimum_licence: Microsoft Entra ID P2
+        licence_service_plans: [AAD_PREMIUM_P2]
+        remediation: >
+          Convert standing privileged assignments to PIM-eligible assignments
+          with approval and MFA on activation. Keep two cloud-only emergency
+          access accounts as the only standing Global Administrators.
+        reference_url: https://learn.microsoft.com/entra/id-governance/privileged-identity-management/pim-deployment-plan
+        canonical_mappings:
+          - canonical: IAM-017
+            confidence: exact
+        # ZTA identifies emergency access accounts by name and excludes them.
+        # The API cannot tell an emergency account from any other, so CPS
+        # allows two standing assignments and leaves the rest to the consultant.
+        scoring_rules:
+          - expression: not pim_available
+            score: 0
+            severity: medium
+            outcome: investigate
+            finding_text: >
+              The tenant holds an Entra ID P2 plan but PIM did not answer. Confirm
+              whether it has been onboarded.
+          - expression: standing_privileged_assignments > 2
+            score: 20
+            severity: high
+            finding_text: >
+              {standing_privileged_assignments} privileged role assignments are
+              permanently active ({standing_global_admin_assignments} of them
+              Global Administrator) against {eligible_assignments} eligible
+              assignments.
+          - expression: standing_privileged_assignments <= 2
+            score: 100
+            severity: info
+            finding_text: >
+              Privileged roles are held through {eligible_assignments} eligible
+              assignments; {standing_privileged_assignments} remain standing.
+
+      - code: ZT-PA-06
+        name: Guests hold no privileged roles
+        intent: No account governed by another organisation can administer this tenant.
+        weight: 1.5
+        evidence_source: collector
+        collector_key: graph.directory_roles
+        external_reference: Microsoft ZTA 22128
+        user_impact: low
+        implementation_cost: medium
+        remediation: >
+          Replace guest administrators with member accounts in this tenant, or
+          with GDAP relationships for partners.
+        canonical_mappings:
+          - canonical: IAM-004
+            confidence: partial
+          - canonical: IAM-012
+            confidence: partial
+        scoring_rules:
+          - expression: guest_privileged_count > 0
+            score: 0
+            severity: high
+            finding_text: >
+              {guest_privileged_count} guest accounts hold privileged roles:
+              {guest_privileged_users}. Their credentials, MFA and offboarding
+              are controlled by another organisation.
+
+      - code: ZT-PA-07
+        name: Workload identities hold no privileged directory roles
+        intent: Applications act through scoped API permissions, not administrator roles.
+        weight: 1.0
+        evidence_source: collector
+        collector_key: graph.directory_roles
+        external_reference: Microsoft ZTA 21836
+        user_impact: low
+        implementation_cost: medium
+        remediation: >
+          Replace directory role assignments on service principals with the
+          narrowest Graph application permissions the workload needs.
+        canonical_mappings:
+          - canonical: IAM-004
+            confidence: partial
+        scoring_rules:
+          - expression: service_principal_privileged_count > 0
+            score: 30
+            severity: high
+            finding_text: >
+              {service_principal_privileged_count} privileged role assignments
+              are held by service principals. A leaked secret for any of them is
+              administrator access with no MFA.
+
+      - code: ZT-PA-08
+        name: Privileged accounts are cloud-only
+        intent: >
+          An on-premises Active Directory compromise must not carry into the
+          cloud tenant through a synchronised administrator.
+        weight: 1.5
+        evidence_source: collector
+        collector_key: graph.directory_roles
+        external_reference: Microsoft ZTA 21814
+        user_impact: low
+        implementation_cost: medium
+        remediation: >
+          Create dedicated cloud-only administrator accounts and remove
+          privileged roles from synchronised identities.
+        reference_url: https://learn.microsoft.com/entra/architecture/protect-m365-from-on-premises-attacks
+        canonical_mappings:
+          - canonical: IAM-004
+            confidence: partial
+        scoring_rules:
+          - expression: synced_privileged_count > 0
+            score: 20
+            severity: high
+            finding_text: >
+              {synced_privileged_count} privileged accounts are synchronised
+              from on-premises Active Directory: {synced_privileged_users}.
+          - expression: privileged_users_unverified > 0
+            score: 0
+            severity: medium
+            outcome: investigate
+            finding_text: >
+              The source of {privileged_users_unverified} privileged accounts
+              could not be read. Confirm they are cloud-only.
+
+      - code: ZT-PA-09
+        name: Privileged role assignments are reviewed
+        intent: Standing and eligible privilege is periodically re-justified.
+        weight: 1.0
+        evidence_source: collector
+        collector_key: entra.access_reviews
+        external_reference: Microsoft ZTA 21855
+        user_impact: low
+        implementation_cost: medium
+        minimum_licence: Microsoft Entra ID P2
+        licence_service_plans: [AAD_PREMIUM_P2]
+        remediation: >
+          Create a recurring access review of privileged directory roles, at
+          least quarterly, with removal on non-response.
+        canonical_mappings:
+          - canonical: IAM-005
+            confidence: exact
+        scoring_rules:
+          - expression: not reviews_privileged_roles
+            score: 30
+            severity: medium
+            finding_text: >
+              No access review covers privileged directory roles
+              ({definition_count} review definitions in the tenant).
+
+      - code: ZT-PA-10
+        name: Privileged sessions are short-lived
+        intent: Administrators re-authenticate at a bounded interval.
+        weight: 0.5
+        evidence_source: collector
+        collector_key: entra.conditional_access
+        external_reference: Microsoft ZTA 21825
+        user_impact: medium
+        implementation_cost: low
+        minimum_licence: Microsoft Entra ID P1
+        licence_service_plans: [AAD_PREMIUM, AAD_PREMIUM_P2]
+        remediation: >
+          Add a sign-in frequency session control to the Conditional Access
+          policy that targets privileged roles.
+        canonical_mappings:
+          - canonical: IAM-003
+            confidence: partial
+        scoring_rules:
+          - expression: not privileged_sign_in_frequency
+            score: 50
+            severity: medium
+            finding_text: >
+              No enabled Conditional Access policy limits session lifetime for
+              privileged roles.
+
+  # ------------------------------------------------------------------
+  - code: ID-CRED
+    name: Identity — credentials and authentication methods
+    description: >
+      What users can prove themselves with. Coverage says who enrolled; the
+      methods policy decides what they were allowed to enrol in.
+    weight: 1.5
+    order: 2
+    controls:
+      - code: ZT-CR-01
+        name: Users are registered for MFA
+        intent: The whole user population holds a second factor.
+        weight: 1.5
+        evidence_source: collector
+        collector_key: entra.mfa_coverage
+        external_reference: Microsoft ZTA 21893
+        user_impact: medium
+        implementation_cost: medium
+        remediation: >
+          Run an authentication methods registration campaign, then enforce MFA
+          for all users through Conditional Access.
+        canonical_mappings:
+          - canonical: IAM-001
+            confidence: exact
+        scoring_rules:
+          - expression: coverage_pct < 50
+            score: 0
+            severity: critical
+            finding_text: >
+              Only {coverage_pct}% of {total_users} users are registered for MFA.
+          - expression: coverage_pct < 80
+            score: 40
+            severity: high
+            finding_text: "{coverage_pct}% of {total_users} users are registered for MFA."
+          - expression: coverage_pct < 95
+            score: 70
+            severity: medium
+            finding_text: "{coverage_pct}% of {total_users} users are registered for MFA."
+          - expression: coverage_pct >= 95
+            score: 100
+            severity: info
+            finding_text: "{coverage_pct}% of {total_users} users are registered for MFA."
+
+      - code: ZT-CR-02
+        name: Phishing-resistant methods are enabled
+        intent: Users can register a FIDO2 security key or passkey at all.
+        weight: 1.0
+        evidence_source: collector
+        collector_key: entra.auth_methods_policy
+        external_reference: Microsoft ZTA 21838, 21839
+        user_impact: low
+        implementation_cost: low
+        remediation: >
+          Enable the Passkey (FIDO2) method in the authentication methods
+          policy, scoped first to administrators.
+        canonical_mappings:
+          - canonical: IAM-007
+            confidence: exact
+        scoring_rules:
+          - expression: not fido2_enabled
+            score: 20
+            severity: high
+            finding_text: >
+              The Passkey (FIDO2) method is disabled, so no user can register a
+              phishing-resistant credential through it.
+
+      - code: ZT-CR-03
+        name: Security key attestation is enforced
+        intent: Only genuine, identifiable authenticator models can be registered.
+        weight: 0.5
+        evidence_source: collector
+        collector_key: entra.auth_methods_policy
+        external_reference: Microsoft ZTA 21840
+        user_impact: low
+        implementation_cost: low
+        remediation: Turn on "Enforce attestation" in the Passkey (FIDO2) method settings.
+        canonical_mappings:
+          - canonical: IAM-007
+            confidence: partial
+        scoring_rules:
+          - expression: fido2_enabled and not fido2_attestation_enforced
+            score: 50
+            severity: medium
+            finding_text: >
+              Passkeys are enabled without attestation, so any FIDO2
+              authenticator — including software emulations — can be registered.
+
+      - code: ZT-CR-04
+        name: SMS and voice call methods are disabled
+        intent: No sign-in relies on a factor exposed to SIM swap and interception.
+        weight: 1.0
+        evidence_source: collector
+        collector_key: entra.auth_methods_policy
+        external_reference: Microsoft ZTA 21804
+        user_impact: medium
+        implementation_cost: medium
+        remediation: >
+          Move users to Microsoft Authenticator or passkeys, then disable the
+          SMS and Voice call methods.
+        canonical_mappings:
+          - canonical: IAM-007
+            confidence: exact
+        scoring_rules:
+          - expression: sms_enabled or voice_enabled
+            score: 40
+            severity: high
+            finding_text: >
+              Telephony methods remain enabled (SMS: {sms_enabled}, voice:
+              {voice_enabled}). Both are vulnerable to SIM swap and interception.
+
+      - code: ZT-CR-05
+        name: Legacy MFA and SSPR policies migrated
+        intent: Authentication methods are governed in one policy, not three.
+        weight: 0.5
+        evidence_source: collector
+        collector_key: entra.auth_methods_policy
+        external_reference: Microsoft ZTA 21803
+        user_impact: medium
+        implementation_cost: medium
+        remediation: >
+          Complete the migration to the unified authentication methods policy
+          and set the migration state to complete.
+        reference_url: https://learn.microsoft.com/entra/identity/authentication/how-to-authentication-methods-manage
+        canonical_mappings:
+          - canonical: IAM-007
+            confidence: partial
+        scoring_rules:
+          - expression: >
+              policy_migration_state == "preMigration" or
+              policy_migration_state == "migrationInProgress"
+            score: 50
+            severity: medium
+            finding_text: >
+              The authentication methods policy migration is in state
+              "{policy_migration_state}"; legacy per-user MFA and SSPR settings
+              still apply alongside it.
+
+      - code: ZT-CR-06
+        name: Temporary Access Pass is single-use
+        intent: A bootstrap credential cannot be replayed.
+        weight: 0.5
+        evidence_source: collector
+        collector_key: entra.auth_methods_policy
+        external_reference: Microsoft ZTA 21846
+        user_impact: low
+        implementation_cost: low
+        remediation: Set the Temporary Access Pass method to one-time use.
+        canonical_mappings:
+          - canonical: IAM-007
+            confidence: partial
+        scoring_rules:
+          - expression: temporary_access_pass_enabled and not tap_single_use
+            score: 60
+            severity: medium
+            finding_text: >
+              Temporary Access Pass is enabled and can be used more than once
+              within its lifetime.
+
+      - code: ZT-CR-07
+        name: Authenticator shows sign-in context
+        intent: Users see the application and location before approving a push.
+        weight: 0.5
+        evidence_source: collector
+        collector_key: entra.auth_methods_policy
+        external_reference: Microsoft ZTA 21802
+        user_impact: low
+        implementation_cost: low
+        remediation: >
+          Set "Show application name" and "Show geographic location" to
+          Enabled for all users in the Microsoft Authenticator settings.
+        canonical_mappings:
+          - canonical: IAM-007
+            confidence: partial
+        # ZTA requires an explicit "enabled". CPS fails only "disabled" and
+        # treats Microsoft-managed as low severity, because Microsoft-managed
+        # currently means on.
+        scoring_rules:
+          - expression: authenticator_context_disabled
+            score: 30
+            severity: medium
+            finding_text: >
+              Microsoft Authenticator sign-in context is disabled, leaving users
+              to approve prompts with no information about where they came from.
+          - expression: not authenticator_context_explicit
+            score: 80
+            severity: low
+            finding_text: >
+              Authenticator sign-in context is left Microsoft-managed rather
+              than explicitly enabled; Microsoft can change the default.
+
+      - code: ZT-CR-08
+        name: Smart lockout threshold is ten or fewer
+        intent: Password spraying is throttled.
+        weight: 0.5
+        evidence_source: collector
+        collector_key: entra.password_policy
+        external_reference: Microsoft ZTA 21850
+        user_impact: low
+        implementation_cost: low
+        remediation: Set the smart lockout threshold to 10 or fewer failed attempts.
+        canonical_mappings:
+          - canonical: IAM-008
+            confidence: exact
+        # ZTA fails a tenant that never customised password protection. Entra's
+        # default threshold is 10, which meets the control, so CPS passes it.
+        scoring_rules:
+          - expression: lockout_threshold_effective > 10
+            score: 50
+            severity: medium
+            finding_text: >
+              Smart lockout allows {lockout_threshold_effective} failed attempts
+              before locking.
+
+      - code: ZT-CR-09
+        name: Smart lockout duration is at least 60 seconds
+        intent: A locked-out attacker cannot resume immediately.
+        weight: 0.5
+        evidence_source: collector
+        collector_key: entra.password_policy
+        external_reference: Microsoft ZTA 21849
+        user_impact: low
+        implementation_cost: low
+        remediation: Set the smart lockout duration to 60 seconds or more.
+        canonical_mappings:
+          - canonical: IAM-008
+            confidence: exact
+        scoring_rules:
+          - expression: lockout_duration_effective < 60
+            score: 50
+            severity: medium
+            finding_text: >
+              Smart lockout lasts {lockout_duration_effective} seconds.
+
+      - code: ZT-CR-10
+        name: Organisation terms are on the banned password list
+        intent: Passwords built from the company's own name and products are refused.
+        weight: 0.5
+        evidence_source: collector
+        collector_key: entra.password_policy
+        external_reference: Microsoft ZTA 21848
+        user_impact: low
+        implementation_cost: low
+        minimum_licence: Microsoft Entra ID P1
+        licence_service_plans: [AAD_PREMIUM, AAD_PREMIUM_P2]
+        remediation: >
+          Add the organisation's name, brands, products and locations to the
+          custom banned password list.
+        canonical_mappings:
+          - canonical: IAM-008
+            confidence: partial
+        scoring_rules:
+          - expression: not banned_password_list_configured
+            score: 60
+            severity: medium
+            finding_text: No custom banned password list is configured.
+
+      - code: ZT-CR-11
+        name: Passwords do not expire
+        intent: >
+          Current NIST and Microsoft guidance: forced expiry produces weaker,
+          predictable passwords.
+        weight: 0.5
+        evidence_source: collector
+        collector_key: entra.password_policy
+        external_reference: Microsoft ZTA 21811
+        user_impact: low
+        implementation_cost: low
+        remediation: Set passwords to never expire on every domain.
+        canonical_mappings:
+          - canonical: IAM-008
+            confidence: partial
+        scoring_rules:
+          - expression: domains_with_expiry > 0
+            score: 70
+            severity: low
+            finding_text: >
+              {domains_with_expiry} of {domain_count} domains enforce password
+              expiry.
+
+  # ------------------------------------------------------------------
+  - code: ID-ACCESS
+    name: Identity — Conditional Access
+    description: >
+      Verify explicitly. Conditional Access is where authentication strength,
+      device state and risk become access decisions.
+    weight: 1.5
+    order: 3
+    controls:
+      - code: ZT-AC-01
+        name: Conditional Access requires MFA for all users
+        intent: Every user, every application, every sign-in requires MFA.
+        weight: 2.0
+        evidence_source: collector
+        collector_key: entra.conditional_access
+        user_impact: medium
+        implementation_cost: low
+        minimum_licence: Microsoft Entra ID P1
+        licence_service_plans: [AAD_PREMIUM, AAD_PREMIUM_P2]
+        remediation: >
+          Enable a Conditional Access policy requiring MFA for all users and
+          all cloud apps, excluding only emergency access accounts.
+        reference_url: https://learn.microsoft.com/entra/identity/conditional-access/policy-all-users-mfa-strength
+        canonical_mappings:
+          - canonical: IAM-003
+            confidence: exact
+          - canonical: IAM-001
+            confidence: partial
+        scoring_rules:
+          - expression: enabled_count == 0
+            score: 0
+            severity: critical
+            finding_text: >
+              No Conditional Access policy is enforced ({policy_count} defined,
+              {report_only_count} report-only).
+          - expression: not requires_mfa_all_users
+            score: 30
+            severity: high
+            finding_text: >
+              {enabled_count} Conditional Access policies are enforced, but none
+              requires MFA for all users across all applications.
+
+      - code: ZT-AC-02
+        name: Legacy authentication is blocked
+        intent: Protocols that cannot perform MFA cannot be used to sign in.
+        weight: 1.5
+        evidence_source: collector
+        collector_key: entra.conditional_access
+        external_reference: Microsoft ZTA 21796
+        user_impact: high
+        implementation_cost: low
+        minimum_licence: Microsoft Entra ID P1
+        licence_service_plans: [AAD_PREMIUM, AAD_PREMIUM_P2]
+        remediation: >
+          Enable a Conditional Access policy blocking the "Exchange ActiveSync"
+          and "Other clients" client app types for all users.
+        reference_url: https://learn.microsoft.com/entra/identity/conditional-access/policy-block-legacy-authentication
+        canonical_mappings:
+          - canonical: IAM-010
+            confidence: exact
+        scoring_rules:
+          - expression: not blocks_legacy_auth
+            score: 0
+            severity: high
+            finding_text: >
+              No enforced Conditional Access policy blocks legacy authentication.
+              Password spraying against these protocols bypasses MFA entirely.
+
+      - code: ZT-AC-03
+        name: Device code flow is restricted
+        intent: The flow most abused in current phishing campaigns is unavailable by default.
+        weight: 1.0
+        evidence_source: collector
+        collector_key: entra.conditional_access
+        external_reference: Microsoft ZTA 21808
+        user_impact: medium
+        implementation_cost: low
+        minimum_licence: Microsoft Entra ID P1
+        licence_service_plans: [AAD_PREMIUM, AAD_PREMIUM_P2]
+        remediation: >
+          Block the device code flow under Authentication flows for all users,
+          with a named exception group for devices that genuinely need it.
+        reference_url: https://learn.microsoft.com/entra/identity/conditional-access/policy-block-authentication-flows
+        canonical_mappings:
+          - canonical: IAM-003
+            confidence: partial
+        scoring_rules:
+          - expression: not blocks_device_code_flow
+            score: 30
+            severity: high
+            finding_text: >
+              No enforced Conditional Access policy blocks the device code
+              flow, which current phishing campaigns use to obtain tokens
+              without stealing a password.
+
+      - code: ZT-AC-04
+        name: Authentication transfer is blocked
+        intent: A session cannot be handed from one device to another.
+        weight: 0.5
+        evidence_source: collector
+        collector_key: entra.conditional_access
+        external_reference: Microsoft ZTA 21828
+        user_impact: low
+        implementation_cost: low
+        minimum_licence: Microsoft Entra ID P1
+        licence_service_plans: [AAD_PREMIUM, AAD_PREMIUM_P2]
+        remediation: Block "Authentication transfer" under Authentication flows for all users.
+        canonical_mappings:
+          - canonical: IAM-003
+            confidence: partial
+        scoring_rules:
+          - expression: not blocks_authentication_transfer
+            score: 50
+            severity: medium
+            finding_text: No enforced Conditional Access policy blocks authentication transfer.
+
+      - code: ZT-AC-05
+        name: Security information registration is protected
+        intent: An attacker holding only a password cannot register their own MFA method.
+        weight: 1.0
+        evidence_source: collector
+        collector_key: entra.conditional_access
+        external_reference: Microsoft ZTA 21806
+        user_impact: low
+        implementation_cost: medium
+        minimum_licence: Microsoft Entra ID P1
+        licence_service_plans: [AAD_PREMIUM, AAD_PREMIUM_P2]
+        remediation: >
+          Target the "Register security information" user action with a policy
+          requiring MFA, a trusted location or a compliant device.
+        reference_url: https://learn.microsoft.com/entra/identity/conditional-access/policy-all-users-security-info-registration
+        canonical_mappings:
+          - canonical: IAM-003
+            confidence: partial
+        scoring_rules:
+          - expression: not protects_security_info_registration
+            score: 30
+            severity: high
+            finding_text: >
+              Registering security information is not protected by Conditional
+              Access. Whoever first obtains a password can enrol their own MFA.
+
+      - code: ZT-AC-06
+        name: MFA is required to join or register devices
+        intent: A stolen password alone cannot add a device to the directory.
+        weight: 0.5
+        evidence_source: collector
+        collector_key: entra.conditional_access
+        external_reference: Microsoft ZTA 21872
+        user_impact: medium
+        implementation_cost: low
+        minimum_licence: Microsoft Entra ID P1
+        licence_service_plans: [AAD_PREMIUM, AAD_PREMIUM_P2]
+        remediation: >
+          Target the "Register or join devices" user action with a policy
+          requiring MFA.
+        canonical_mappings:
+          - canonical: IAM-019
+            confidence: partial
+        # The same requirement can be set in Entra device settings, which this
+        # collector does not read. Absence from Conditional Access is therefore
+        # a question, not a failure.
+        scoring_rules:
+          - expression: not requires_mfa_for_device_registration
+            score: 50
+            severity: medium
+            outcome: investigate
+            finding_text: >
+              No Conditional Access policy requires MFA to register or join
+              devices. Confirm whether the device settings require it instead.
+
+      - code: ZT-AC-07
+        name: High-risk users are restricted
+        intent: Accounts Identity Protection believes compromised are challenged or blocked.
+        weight: 1.0
+        evidence_source: collector
+        collector_key: entra.conditional_access
+        external_reference: Microsoft ZTA 21797
+        user_impact: high
+        implementation_cost: medium
+        minimum_licence: Microsoft Entra ID P2
+        licence_service_plans: [AAD_PREMIUM_P2]
+        remediation: >
+          Enable a user-risk Conditional Access policy requiring a secure
+          password change, or blocking, for high user risk.
+        reference_url: https://learn.microsoft.com/entra/identity/conditional-access/policy-risk-based-user
+        canonical_mappings:
+          - canonical: IAM-018
+            confidence: exact
+        scoring_rules:
+          - expression: not user_risk_policy
+            score: 20
+            severity: high
+            finding_text: >
+              No enforced Conditional Access policy acts on high user risk. The
+              tenant is licensed to detect compromised accounts but does not
+              respond to them.
+
+      - code: ZT-AC-08
+        name: High-risk sign-ins are restricted
+        intent: Sign-ins Identity Protection flags as likely malicious are challenged.
+        weight: 1.0
+        evidence_source: collector
+        collector_key: entra.conditional_access
+        external_reference: Microsoft ZTA 21799
+        user_impact: medium
+        implementation_cost: medium
+        minimum_licence: Microsoft Entra ID P2
+        licence_service_plans: [AAD_PREMIUM_P2]
+        remediation: >
+          Enable a sign-in-risk Conditional Access policy requiring MFA for
+          high sign-in risk.
+        reference_url: https://learn.microsoft.com/entra/identity/conditional-access/policy-risk-based-sign-in
+        canonical_mappings:
+          - canonical: IAM-018
+            confidence: exact
+        scoring_rules:
+          - expression: not sign_in_risk_policy
+            score: 20
+            severity: high
+            finding_text: No enforced Conditional Access policy acts on high sign-in risk.
+
+      - code: ZT-AC-09
+        name: Access requires a compliant or hybrid-joined device
+        intent: Corporate data is reached only from devices the organisation manages.
+        weight: 1.0
+        evidence_source: collector
+        collector_key: entra.conditional_access
+        external_reference: Microsoft ZTA 24824
+        user_impact: medium
+        implementation_cost: low
+        minimum_licence: Microsoft Entra ID P1
+        licence_service_plans: [AAD_PREMIUM, AAD_PREMIUM_P2]
+        remediation: >
+          Require a compliant or Microsoft Entra hybrid joined device for all
+          users, starting in report-only mode to size the impact.
+        canonical_mappings:
+          - canonical: IAM-019
+            confidence: exact
+        scoring_rules:
+          - expression: not requires_compliant_device
+            score: 30
+            severity: high
+            finding_text: >
+              No enforced Conditional Access policy requires a managed device
+              for all users. Data can be reached from any personal device.
+
+      - code: ZT-AC-10
+        name: Named locations are defined
+        intent: Network context is available to access policy.
+        weight: 0.5
+        evidence_source: collector
+        collector_key: entra.named_locations
+        external_reference: Microsoft ZTA 21865
+        user_impact: low
+        implementation_cost: low
+        remediation: Define the organisation's egress IP ranges and operating countries.
+        canonical_mappings:
+          - canonical: IAM-011
+            confidence: exact
+        scoring_rules:
+          - expression: count == 0
+            score: 50
+            severity: low
+            finding_text: No named locations are defined.
+
+      - code: ZT-AC-11
+        name: Legacy MSOnline PowerShell is blocked
+        intent: A retired module that bypasses modern controls cannot be used.
+        weight: 0.25
+        evidence_source: collector
+        collector_key: entra.authorization_policy
+        external_reference: Microsoft ZTA 21843
+        user_impact: low
+        implementation_cost: high
+        remediation: Set blockMsolPowerShell to true in the authorization policy.
+        canonical_mappings:
+          - canonical: IAM-010
+            confidence: partial
+        scoring_rules:
+          - expression: not block_msol_powershell
+            score: 70
+            severity: low
+            finding_text: Access through the legacy MSOnline PowerShell module is not blocked.
+
+  # ------------------------------------------------------------------
+  - code: ID-APPS
+    name: Identity — applications and consent
+    description: >
+      Applications are identities too, and usually the least watched. Consent
+      settings decide whether any employee can hand a third party their mail.
+    weight: 1.0
+    order: 4
+    controls:
+      - code: ZT-AP-01
+        name: User consent to applications is restricted
+        intent: Users cannot grant third parties broad access to organisational data.
+        weight: 1.5
+        evidence_source: collector
+        collector_key: entra.authorization_policy
+        external_reference: Microsoft ZTA 21776
+        user_impact: high
+        implementation_cost: medium
+        remediation: >
+          Allow user consent only for verified publishers requesting
+          low-impact permissions, or disable it, and route everything else
+          through the admin consent workflow.
+        reference_url: https://learn.microsoft.com/entra/identity/enterprise-apps/configure-user-consent
+        canonical_mappings:
+          - canonical: IAM-014
+            confidence: exact
+        scoring_rules:
+          - expression: user_consent_mode == "broad"
+            score: 0
+            severity: high
+            finding_text: >
+              Users may consent to any application requesting their data —
+              the route used by consent-phishing attacks.
+
+      - code: ZT-AP-02
+        name: Admin consent workflow is enabled
+        intent: Users blocked from consenting have a governed route to request access.
+        weight: 0.5
+        evidence_source: collector
+        collector_key: entra.admin_consent_workflow
+        external_reference: Microsoft ZTA 21809
+        user_impact: low
+        implementation_cost: low
+        remediation: Enable the admin consent workflow with named reviewers.
+        canonical_mappings:
+          - canonical: IAM-014
+            confidence: partial
+        scoring_rules:
+          - expression: not is_enabled
+            score: 50
+            severity: medium
+            finding_text: The admin consent request workflow is not enabled.
+          - expression: reviewer_count == 0
+            score: 60
+            severity: medium
+            finding_text: The admin consent workflow is enabled but has no reviewers.
+
+      - code: ZT-AP-03
+        name: Application registration is restricted
+        intent: Only authorised staff create applications and service principals.
+        weight: 0.5
+        evidence_source: collector
+        collector_key: entra.authorization_policy
+        external_reference: Microsoft ZTA 21807
+        user_impact: low
+        implementation_cost: low
+        remediation: Set "Users can register applications" to No.
+        canonical_mappings:
+          - canonical: IAM-009
+            confidence: exact
+        scoring_rules:
+          - expression: allowed_to_create_apps
+            score: 50
+            severity: medium
+            finding_text: Any user can register applications in the directory.
+
+      - code: ZT-AP-04
+        name: Tenant creation is restricted
+        intent: Users cannot create unmanaged tenants outside the organisation's controls.
+        weight: 0.75
+        evidence_source: collector
+        collector_key: entra.authorization_policy
+        external_reference: Microsoft ZTA 21787
+        user_impact: medium
+        implementation_cost: medium
+        remediation: >
+          Set "Restrict non-admin users from creating tenants" to Yes and grant
+          the Tenant Creator role where needed.
+        canonical_mappings:
+          - canonical: IAM-009
+            confidence: exact
+        scoring_rules:
+          - expression: allowed_to_create_tenants
+            score: 30
+            severity: high
+            finding_text: >
+              Any user can create a new Microsoft Entra tenant, outside the
+              organisation's policies and visibility.
+
+      - code: ZT-AP-05
+        name: Application credentials are time-bounded
+        intent: Secrets and certificates expire and are rotated.
+        weight: 0.75
+        evidence_source: collector
+        collector_key: entra.app_credentials
+        external_reference: Microsoft ZTA 21775, 21992
+        user_impact: low
+        implementation_cost: medium
+        remediation: >
+          Replace long-lived secrets with certificates or managed identities,
+          and enforce maximum lifetimes through an application management
+          policy.
+        canonical_mappings:
+          - canonical: IAM-015
+            confidence: exact
+        scoring_rules:
+          - expression: credentials_over_two_years > 0
+            score: 50
+            severity: medium
+            finding_text: >
+              {credentials_over_two_years} application credentials are valid
+              for more than two years ({total_secrets} secrets and
+              {total_certificates} certificates in total).
+          - expression: expired_credentials > 0
+            score: 80
+            severity: low
+            finding_text: >
+              {expired_credentials} expired credentials remain on application
+              registrations.
+
+      - code: ZT-AP-06
+        name: Tenant-wide high-impact grants are justified
+        intent: Every application holding organisation-wide access to mail or files is known.
+        weight: 0.75
+        evidence_source: collector
+        collector_key: entra.oauth_grants
+        user_impact: low
+        implementation_cost: medium
+        remediation: >
+          Review each tenant-wide grant, confirm the owner and business need,
+          and revoke the rest.
+        canonical_mappings:
+          - canonical: IAM-016
+            confidence: exact
+        # The API shows that a grant exists, not whether it is legitimate.
+        scoring_rules:
+          - expression: tenant_wide_high_impact_count > 0
+            score: 50
+            severity: medium
+            outcome: investigate
+            finding_text: >
+              {tenant_wide_high_impact_count} applications hold tenant-wide
+              delegated access to mail, files or the directory. Each needs a
+              named owner and a business reason.
+
+  # ------------------------------------------------------------------
+  - code: ID-EXT
+    name: Identity — external collaboration
+    description: >
+      Guests are identities another organisation governs. These controls bound
+      what they can see and how long they stay.
+    weight: 1.0
+    order: 5
+    controls:
+      - code: ZT-EX-01
+        name: Guest directory access is restricted
+        intent: Guests see only their own directory objects.
+        weight: 1.0
+        evidence_source: collector
+        collector_key: entra.authorization_policy
+        external_reference: Microsoft ZTA 21792
+        user_impact: medium
+        implementation_cost: low
+        remediation: >
+          Set guest user access to "restricted to properties and memberships of
+          their own directory objects".
+        canonical_mappings:
+          - canonical: IAM-012
+            confidence: exact
+        scoring_rules:
+          - expression: guest_access_level == "same_as_members"
+            score: 0
+            severity: high
+            finding_text: Guests have the same directory access as members.
+          - expression: guest_access_level != "restricted"
+            score: 60
+            severity: low
+            finding_text: >
+              Guests can enumerate users and groups (access level:
+              {guest_access_level}).
+
+      - code: ZT-EX-02
+        name: Guests cannot invite other guests
+        intent: Only named roles decide who enters the tenant.
+        weight: 0.5
+        evidence_source: collector
+        collector_key: entra.authorization_policy
+        external_reference: Microsoft ZTA 21791
+        user_impact: medium
+        implementation_cost: low
+        remediation: >
+          Limit guest invitations to administrators and the Guest Inviter role,
+          or to members only.
+        canonical_mappings:
+          - canonical: IAM-012
+            confidence: partial
+        scoring_rules:
+          - expression: allow_invites_from == "everyone"
+            score: 40
+            severity: medium
+            finding_text: Anyone in the directory, guests included, can invite guests.
+
+      - code: ZT-EX-03
+        name: Email-verified users cannot join the tenant
+        intent: Nobody becomes a member just by proving they own a matching email address.
+        weight: 0.5
+        evidence_source: collector
+        collector_key: entra.authorization_policy
+        user_impact: low
+        implementation_cost: low
+        remediation: Set allowEmailVerifiedUsersToJoinOrganization to false.
+        canonical_mappings:
+          - canonical: IAM-012
+            confidence: partial
+        scoring_rules:
+          - expression: allow_email_verified_users_to_join
+            score: 60
+            severity: low
+            finding_text: Email-verified users can join the organisation by self-service sign-up.
+
+      - code: ZT-EX-04
+        name: Inactive guests are removed
+        intent: Guest access ends when the collaboration does.
+        weight: 0.75
+        evidence_source: collector
+        collector_key: entra.guest_accounts
+        external_reference: Microsoft ZTA 21858
+        user_impact: low
+        implementation_cost: medium
+        remediation: >
+          Disable guests inactive for 90 days and delete them after a grace
+          period, through an access review or lifecycle workflow.
+        canonical_mappings:
+          - canonical: IAM-012
+            confidence: exact
+        scoring_rules:
+          - expression: inactive_pct > 25
+            score: 30
+            severity: medium
+            finding_text: >
+              {inactive_90_days} of {guest_count} guests ({inactive_pct}%) have
+              not signed in for 90 days or more.
+          - expression: inactive_90_days > 0
+            score: 70
+            severity: low
+            finding_text: >
+              {inactive_90_days} of {guest_count} guests have not signed in for
+              90 days or more.
+
+      - code: ZT-EX-05
+        name: Guest access is reviewed
+        intent: Someone periodically confirms each guest still needs access.
+        weight: 0.5
+        evidence_source: collector
+        collector_key: entra.access_reviews
+        external_reference: Microsoft ZTA 21857
+        user_impact: low
+        implementation_cost: medium
+        minimum_licence: Microsoft Entra ID P2
+        licence_service_plans: [AAD_PREMIUM_P2]
+        remediation: Create a recurring access review covering guest users.
+        canonical_mappings:
+          - canonical: IAM-012
+            confidence: partial
+        scoring_rules:
+          - expression: not reviews_guests
+            score: 50
+            severity: medium
+            finding_text: No access review covers guest users.
+
+      - code: ZT-EX-06
+        name: Inbound collaboration limited to approved tenants
+        intent: Guests arrive only from organisations the tenant has chosen to trust.
+        weight: 0.5
+        evidence_source: collector
+        collector_key: entra.cross_tenant_access
+        external_reference: Microsoft ZTA 21822, 21874
+        user_impact: medium
+        implementation_cost: high
+        remediation: >
+          Block inbound B2B collaboration by default in cross-tenant access
+          settings and allow named partner organisations.
+        canonical_mappings:
+          - canonical: IAM-013
+            confidence: exact
+        scoring_rules:
+          - expression: inbound_default_users_and_groups != "blocked"
+            score: 60
+            severity: low
+            finding_text: >
+              Inbound B2B collaboration is open to every Microsoft Entra
+              organisation by default ({partner_count} partner-specific
+              configurations).
+
+      - code: ZT-EX-07
+        name: Outbound collaboration is controlled
+        intent: Users cannot become guests in arbitrary external tenants.
+        weight: 0.5
+        evidence_source: collector
+        collector_key: entra.cross_tenant_access
+        external_reference: Microsoft ZTA 21790
+        user_impact: medium
+        implementation_cost: high
+        remediation: >
+          Block outbound B2B collaboration by default and allow named partner
+          organisations, combined with tenant restrictions.
+        canonical_mappings:
+          - canonical: IAM-013
+            confidence: partial
+        scoring_rules:
+          - expression: outbound_default_users_and_groups != "blocked"
+            score: 60
+            severity: medium
+            finding_text: >
+              Users can accept guest invitations from any external organisation
+              by default — an unmonitored path for data to leave.
+
+  # ------------------------------------------------------------------
+  - code: ID-RISK
+    name: Identity — risk response
+    description: >
+      Assume breach. Detection only matters if someone acts on it.
+    weight: 1.0
+    order: 6
+    controls:
+      - code: ZT-RK-01
+        name: High-risk users are triaged
+        intent: Every account flagged high risk has been remediated or dismissed.
+        weight: 1.0
+        evidence_source: collector
+        collector_key: entra.risky_users
+        external_reference: Microsoft ZTA 21861
+        user_impact: low
+        implementation_cost: high
+        minimum_licence: Microsoft Entra ID P1
+        licence_service_plans: [AAD_PREMIUM, AAD_PREMIUM_P2]
+        remediation: >
+          Investigate each high-risk user, then confirm compromise and reset
+          credentials, or dismiss the risk with a recorded reason. Automate
+          with a user-risk Conditional Access policy.
+        canonical_mappings:
+          - canonical: IAM-018
+            confidence: exact
+        scoring_rules:
+          - expression: high_risk_untriaged > 0
+            score: 10
+            severity: high
+            finding_text: >
+              {high_risk_untriaged} users are at high risk and untriaged
+              ({at_risk_count} at risk in total).
+
+  # ==================================================================
+  # DEVICES — Microsoft Intune
+  # ==================================================================
+  # Every control here is gated on an Intune service plan. Platform controls
+  # apply only where that platform has managed devices: a tenant with no Macs
+  # has no FileVault gap.
+  - code: DEV-MGMT
+    name: Devices — enrolment and compliance
+    description: >
+      Verify explicitly extends to the device. A sign-in from an unmanaged or
+      unhealthy device should not reach organisational data.
+    weight: 1.5
+    order: 7
+    controls:
+      - code: ZT-DV-01
+        name: Devices are enrolled in Intune
+        intent: The organisation's devices are under management at all.
+        weight: 1.5
+        evidence_source: collector
+        collector_key: intune.compliance
+        user_impact: medium
+        implementation_cost: medium
+        minimum_licence: Microsoft Intune Plan 1
+        licence_service_plans: [INTUNE_A, INTUNE_EDU, INTUNE_SMBIZ]
+        remediation: >
+          Enrol corporate Windows devices through automatic enrolment or
+          Autopilot, and mobile devices through the Company Portal.
+        canonical_mappings:
+          - canonical: END-009
+            confidence: exact
+        scoring_rules:
+          - expression: enrolled_device_count == 0
+            score: 0
+            severity: high
+            finding_text: >
+              The tenant is licensed for Intune but no device is enrolled. No
+              device-based control in this pillar can be in effect.
+
+      - code: ZT-DV-02
+        name: Every platform in use has an assigned compliance policy
+        intent: Each platform carrying devices has a definition of a healthy device.
+        weight: 1.5
+        evidence_source: collector
+        collector_key: intune.compliance
+        external_reference: Microsoft ZTA 24541 (and per-platform equivalents)
+        user_impact: medium
+        implementation_cost: low
+        minimum_licence: Microsoft Intune Plan 1
+        licence_service_plans: [INTUNE_A, INTUNE_EDU, INTUNE_SMBIZ]
+        remediation: >
+          Create and assign a compliance policy for each platform requiring at
+          least encryption, a minimum OS version and a device passcode.
+        canonical_mappings:
+          - canonical: END-001
+            confidence: exact
+        scoring_rules:
+          - expression: platforms_without_policy_count > 0
+            score: 20
+            severity: high
+            finding_text: >
+              Devices on these platforms have no assigned compliance policy:
+              {platforms_without_policy}. They report compliant by default
+              unless the tenant marks unpoliced devices non-compliant.
+
+      - code: ZT-DV-03
+        name: Devices without a compliance policy are treated as non-compliant
+        intent: A device nobody has assessed is not assumed healthy.
+        weight: 1.0
+        evidence_source: collector
+        collector_key: intune.compliance
+        user_impact: medium
+        implementation_cost: low
+        minimum_licence: Microsoft Intune Plan 1
+        licence_service_plans: [INTUNE_A, INTUNE_EDU, INTUNE_SMBIZ]
+        remediation: >
+          Set "Mark devices with no compliance policy assigned as" to Not
+          compliant in Intune compliance policy settings.
+        canonical_mappings:
+          - canonical: END-002
+            confidence: partial
+        scoring_rules:
+          - expression: not secure_by_default
+            score: 40
+            severity: high
+            finding_text: >
+              Devices with no compliance policy are marked compliant, so they
+              pass every Conditional Access device-compliance check.
+
+      - code: ZT-DV-04
+        name: Managed devices are compliant
+        intent: The managed estate actually meets its own definition of healthy.
+        weight: 1.0
+        evidence_source: collector
+        collector_key: intune.devices
+        user_impact: medium
+        implementation_cost: medium
+        minimum_licence: Microsoft Intune Plan 1
+        licence_service_plans: [INTUNE_A, INTUNE_EDU, INTUNE_SMBIZ]
+        remediation: >
+          Work through non-compliant devices by failing setting, starting with
+          encryption and OS version.
+        canonical_mappings:
+          - canonical: END-001
+            confidence: partial
+        scoring_rules:
+          - expression: device_count > 0 and compliance_pct < 70
+            score: 20
+            severity: high
+            finding_text: >
+              {compliance_pct}% of {device_count} managed devices are compliant
+              ({noncompliant_count} non-compliant).
+          - expression: device_count > 0 and compliance_pct < 90
+            score: 60
+            severity: medium
+            finding_text: >
+              {compliance_pct}% of {device_count} managed devices are compliant.
+
+      - code: ZT-DV-05
+        name: Windows automatic enrolment is enabled for all users
+        intent: A device joined to Entra ID is enrolled in Intune without anyone remembering to.
+        weight: 1.0
+        evidence_source: collector
+        collector_key: intune.tenant_settings
+        external_reference: Microsoft ZTA 24546
+        user_impact: low
+        implementation_cost: low
+        minimum_licence: Microsoft Intune Plan 1
+        licence_service_plans: [INTUNE_A, INTUNE_EDU, INTUNE_SMBIZ]
+        remediation: Set the Microsoft Intune MDM user scope to All.
+        canonical_mappings:
+          - canonical: END-009
+            confidence: exact
+        scoring_rules:
+          - expression: mdm_user_scope == "unknown"
+            score: 0
+            severity: medium
+            outcome: investigate
+            finding_text: The Intune MDM user scope could not be read. Confirm it in Entra.
+          - expression: mdm_user_scope == "none"
+            score: 20
+            severity: high
+            finding_text: >
+              Automatic MDM enrolment is off. Devices joined to Entra ID are
+              not enrolled in Intune.
+          - expression: mdm_user_scope != "all"
+            score: 70
+            severity: low
+            finding_text: Automatic MDM enrolment applies to selected users only.
+
+      - code: ZT-DV-06
+        name: Defender for Endpoint is connected to Intune
+        intent: Device risk from Defender feeds compliance and access decisions.
+        weight: 0.75
+        evidence_source: collector
+        collector_key: intune.tenant_settings
+        external_reference: Microsoft ZTA 24871
+        user_impact: low
+        implementation_cost: low
+        minimum_licence: Microsoft Intune Plan 1
+        licence_service_plans: [INTUNE_A, INTUNE_EDU, INTUNE_SMBIZ]
+        remediation: >
+          Enable the Microsoft Defender for Endpoint connector in Intune and
+          turn on the platform toggles.
+        canonical_mappings:
+          - canonical: END-004
+            confidence: partial
+        scoring_rules:
+          - expression: not defender_connector_enabled
+            score: 40
+            severity: medium
+            finding_text: >
+              The Defender for Endpoint connector is
+              "{defender_connector_state}", so device threat level plays no part
+              in compliance.
+
+      - code: ZT-DV-07
+        name: No jailbroken or rooted devices are managed
+        intent: A compromised operating system cannot be trusted with data.
+        weight: 1.0
+        evidence_source: collector
+        collector_key: intune.devices
+        user_impact: low
+        implementation_cost: low
+        minimum_licence: Microsoft Intune Plan 1
+        licence_service_plans: [INTUNE_A, INTUNE_EDU, INTUNE_SMBIZ]
+        remediation: Retire jailbroken and rooted devices and require compliance to block them.
+        canonical_mappings:
+          - canonical: END-001
+            confidence: partial
+        scoring_rules:
+          - expression: jailbroken_count > 0
+            score: 0
+            severity: high
+            finding_text: >
+              {jailbroken_count} managed devices are jailbroken or rooted:
+              {jailbroken_devices}.
+
+      - code: ZT-DV-08
+        name: Inactive devices are cleaned up
+        intent: Device records reflect devices that still exist.
+        weight: 0.25
+        evidence_source: collector
+        collector_key: intune.devices
+        external_reference: Microsoft ZTA 24802
+        user_impact: low
+        implementation_cost: low
+        minimum_licence: Microsoft Intune Plan 1
+        licence_service_plans: [INTUNE_A, INTUNE_EDU, INTUNE_SMBIZ]
+        remediation: Configure an Intune device clean-up rule (90 days is typical).
+        canonical_mappings:
+          - canonical: OPS-012
+            confidence: exact
+        scoring_rules:
+          - expression: stale_30_days > 0
+            score: 80
+            severity: low
+            finding_text: >
+              {stale_30_days} of {device_count} managed devices have not
+              synchronised for 30 days or more.
+
+  - code: DEV-PROT
+    name: Devices — endpoint protection
+    description: >
+      What Intune actually pushes to devices. Only assigned policies count; a
+      policy nobody is targeted by protects nothing.
+    weight: 1.5
+    order: 8
+    controls:
+      - code: ZT-DV-10
+        name: BitLocker is enforced on Windows
+        intent: A lost Windows laptop does not mean lost data.
+        weight: 1.5
+        evidence_source: collector
+        collector_key: intune.endpoint_security
+        external_reference: Microsoft ZTA 24550
+        user_impact: low
+        implementation_cost: low
+        minimum_licence: Microsoft Intune Plan 1
+        licence_service_plans: [INTUNE_A, INTUNE_EDU, INTUNE_SMBIZ]
+        remediation: >
+          Assign an endpoint security disk encryption (BitLocker) policy to all
+          Windows devices, escrowing recovery keys to Entra ID.
+        canonical_mappings:
+          - canonical: END-003
+            confidence: exact
+        scoring_rules:
+          - expression: windows_device_count > 0 and not windows_bitlocker
+            score: 0
+            severity: high
+            finding_text: >
+              No assigned policy enforces BitLocker on {windows_device_count}
+              Windows devices.
+
+      - code: ZT-DV-11
+        name: Managed desktops are encrypted
+        intent: Policy is reflected in device state.
+        weight: 1.0
+        evidence_source: collector
+        collector_key: intune.devices
+        user_impact: low
+        implementation_cost: low
+        minimum_licence: Microsoft Intune Plan 1
+        licence_service_plans: [INTUNE_A, INTUNE_EDU, INTUNE_SMBIZ]
+        remediation: Investigate why encryption has not applied on each listed device.
+        canonical_mappings:
+          - canonical: END-003
+            confidence: partial
+        scoring_rules:
+          - expression: unencrypted_desktop_count > 0
+            score: 50
+            severity: medium
+            finding_text: >
+              {unencrypted_desktop_count} Windows or macOS devices report
+              unencrypted storage: {unencrypted_desktops}.
+
+      - code: ZT-DV-12
+        name: Windows Firewall is enforced
+        intent: Every Windows device filters inbound traffic regardless of network.
+        weight: 1.0
+        evidence_source: collector
+        collector_key: intune.endpoint_security
+        external_reference: Microsoft ZTA 24540
+        user_impact: medium
+        implementation_cost: low
+        minimum_licence: Microsoft Intune Plan 1
+        licence_service_plans: [INTUNE_A, INTUNE_EDU, INTUNE_SMBIZ]
+        remediation: Assign an endpoint security firewall policy to all Windows devices.
+        canonical_mappings:
+          - canonical: END-005
+            confidence: partial
+        scoring_rules:
+          - expression: windows_device_count > 0 and not windows_firewall
+            score: 30
+            severity: high
+            finding_text: No assigned policy enforces Windows Firewall.
+
+      - code: ZT-DV-13
+        name: Defender Antivirus is enforced on Windows
+        intent: Anti-malware settings are managed, not left to defaults or users.
+        weight: 1.0
+        evidence_source: collector
+        collector_key: intune.endpoint_security
+        external_reference: Microsoft ZTA 24575
+        user_impact: low
+        implementation_cost: medium
+        minimum_licence: Microsoft Intune Plan 1
+        licence_service_plans: [INTUNE_A, INTUNE_EDU, INTUNE_SMBIZ]
+        remediation: Assign an endpoint security antivirus policy to all Windows devices.
+        canonical_mappings:
+          - canonical: END-004
+            confidence: exact
+        scoring_rules:
+          - expression: windows_device_count > 0 and not windows_antivirus
+            score: 30
+            severity: high
+            finding_text: No assigned policy manages Defender Antivirus on Windows.
+
+      - code: ZT-DV-14
+        name: Devices are onboarded to Defender for Endpoint
+        intent: Every Windows device reports to EDR.
+        weight: 1.0
+        evidence_source: collector
+        collector_key: intune.endpoint_security
+        user_impact: low
+        implementation_cost: low
+        minimum_licence: Microsoft Intune Plan 1
+        licence_service_plans: [INTUNE_A, INTUNE_EDU, INTUNE_SMBIZ]
+        remediation: Assign an endpoint detection and response onboarding policy.
+        canonical_mappings:
+          - canonical: END-004
+            confidence: partial
+        # Devices can also be onboarded by Group Policy or script, which Intune
+        # cannot see, so absence of the Intune policy is a question.
+        scoring_rules:
+          - expression: windows_device_count > 0 and not windows_edr
+            score: 40
+            severity: medium
+            outcome: investigate
+            finding_text: >
+              No Intune policy onboards Windows devices to Defender for
+              Endpoint. Confirm whether onboarding is done another way.
+
+      - code: ZT-DV-15
+        name: Attack surface reduction rules are applied
+        intent: Common exploitation techniques are blocked at the endpoint.
+        weight: 1.0
+        evidence_source: collector
+        collector_key: intune.endpoint_security
+        external_reference: Microsoft ZTA 24574
+        user_impact: medium
+        implementation_cost: medium
+        minimum_licence: Microsoft Intune Plan 1
+        licence_service_plans: [INTUNE_A, INTUNE_EDU, INTUNE_SMBIZ]
+        remediation: >
+          Assign an ASR rules policy, starting in audit mode and moving each
+          rule to block once its impact is understood.
+        canonical_mappings:
+          - canonical: END-005
+            confidence: exact
+        scoring_rules:
+          - expression: windows_device_count > 0 and not windows_asr
+            score: 40
+            severity: high
+            finding_text: No assigned policy applies attack surface reduction rules.
+
+      - code: ZT-DV-16
+        name: Windows LAPS manages local administrator passwords
+        intent: No shared local administrator password enables lateral movement.
+        weight: 1.0
+        evidence_source: collector
+        collector_key: intune.endpoint_security
+        external_reference: Microsoft ZTA 24560
+        user_impact: low
+        implementation_cost: low
+        minimum_licence: Microsoft Intune Plan 1
+        licence_service_plans: [INTUNE_A, INTUNE_EDU, INTUNE_SMBIZ]
+        remediation: >
+          Assign a Windows LAPS account protection policy backing passwords up
+          to Entra ID.
+        canonical_mappings:
+          - canonical: END-006
+            confidence: exact
+        scoring_rules:
+          - expression: windows_device_count > 0 and not windows_laps
+            score: 30
+            severity: high
+            finding_text: >
+              No assigned policy enables Windows LAPS. Local administrator
+              passwords are unmanaged and may be shared across devices.
+
+      - code: ZT-DV-17
+        name: Windows Hello for Business is configured
+        intent: Windows sign-in uses a phishing-resistant, device-bound credential.
+        weight: 0.75
+        evidence_source: collector
+        collector_key: intune.endpoint_security
+        external_reference: Microsoft ZTA 24551
+        user_impact: medium
+        implementation_cost: medium
+        minimum_licence: Microsoft Intune Plan 1
+        licence_service_plans: [INTUNE_A, INTUNE_EDU, INTUNE_SMBIZ]
+        remediation: Assign a Windows Hello for Business policy to all Windows devices.
+        canonical_mappings:
+          - canonical: IAM-002
+            confidence: partial
+        # Hello can also be enabled tenant-wide at enrolment, outside any
+        # assigned policy, so absence of a policy is a question.
+        scoring_rules:
+          - expression: windows_device_count > 0 and not windows_whfb
+            score: 50
+            severity: medium
+            outcome: investigate
+            finding_text: >
+              No assigned policy configures Windows Hello for Business. Confirm
+              the tenant-wide enrolment setting.
+
+      - code: ZT-DV-18
+        name: Windows updates are enforced
+        intent: Patches are installed on a schedule the organisation controls.
+        weight: 1.0
+        evidence_source: collector
+        collector_key: intune.endpoint_security
+        external_reference: Microsoft ZTA 24553
+        user_impact: medium
+        implementation_cost: medium
+        minimum_licence: Microsoft Intune Plan 1
+        licence_service_plans: [INTUNE_A, INTUNE_EDU, INTUNE_SMBIZ]
+        remediation: Assign Windows Update rings, or enrol devices in Windows Autopatch.
+        canonical_mappings:
+          - canonical: END-007
+            confidence: exact
+        scoring_rules:
+          - expression: windows_device_count > 0 and not windows_update_policy
+            score: 30
+            severity: high
+            finding_text: No assigned policy manages Windows updates.
+
+      - code: ZT-DV-19
+        name: A Windows security baseline is applied
+        intent: Hundreds of hardening settings come from a maintained Microsoft baseline.
+        weight: 0.5
+        evidence_source: collector
+        collector_key: intune.endpoint_security
+        external_reference: Microsoft ZTA 24573
+        user_impact: medium
+        implementation_cost: medium
+        minimum_licence: Microsoft Intune Plan 1
+        licence_service_plans: [INTUNE_A, INTUNE_EDU, INTUNE_SMBIZ]
+        remediation: Assign the Security Baseline for Windows, reviewing conflicts first.
+        canonical_mappings:
+          - canonical: END-005
+            confidence: partial
+        scoring_rules:
+          - expression: windows_device_count > 0 and not windows_security_baseline
+            score: 60
+            severity: medium
+            finding_text: No Windows security baseline is assigned.
+
+      - code: ZT-DV-20
+        name: App Control for Business is configured
+        intent: Only trusted code runs on Windows devices.
+        weight: 0.5
+        evidence_source: collector
+        collector_key: intune.endpoint_security
+        external_reference: Microsoft ZTA 51018
+        user_impact: medium
+        implementation_cost: high
+        minimum_licence: Microsoft Intune Plan 1
+        licence_service_plans: [INTUNE_A, INTUNE_EDU, INTUNE_SMBIZ]
+        remediation: >
+          Assign an App Control for Business policy, starting in audit mode with
+          the Intune managed installer.
+        canonical_mappings:
+          - canonical: END-005
+            confidence: partial
+        scoring_rules:
+          - expression: windows_device_count > 0 and not windows_app_control
+            score: 70
+            severity: low
+            finding_text: No App Control for Business policy is assigned.
+
+      - code: ZT-DV-21
+        name: FileVault is enforced on macOS
+        intent: A lost Mac does not mean lost data.
+        weight: 1.0
+        evidence_source: collector
+        collector_key: intune.endpoint_security
+        external_reference: Microsoft ZTA 24569
+        user_impact: medium
+        implementation_cost: low
+        minimum_licence: Microsoft Intune Plan 1
+        licence_service_plans: [INTUNE_A, INTUNE_EDU, INTUNE_SMBIZ]
+        remediation: Assign a FileVault disk encryption policy to all macOS devices.
+        canonical_mappings:
+          - canonical: END-003
+            confidence: exact
+        scoring_rules:
+          - expression: macos_device_count > 0 and not macos_filevault
+            score: 0
+            severity: high
+            finding_text: >
+              No assigned policy enforces FileVault on {macos_device_count}
+              macOS devices.
+
+      - code: ZT-DV-22
+        name: macOS firewall is enforced
+        intent: Macs filter inbound traffic.
+        weight: 0.5
+        evidence_source: collector
+        collector_key: intune.endpoint_security
+        external_reference: Microsoft ZTA 24552
+        user_impact: high
+        implementation_cost: low
+        minimum_licence: Microsoft Intune Plan 1
+        licence_service_plans: [INTUNE_A, INTUNE_EDU, INTUNE_SMBIZ]
+        remediation: Assign a macOS firewall policy.
+        canonical_mappings:
+          - canonical: END-005
+            confidence: partial
+        scoring_rules:
+          - expression: macos_device_count > 0 and not macos_firewall
+            score: 50
+            severity: medium
+            finding_text: No assigned policy enforces the macOS firewall.
+
+      - code: ZT-DV-23
+        name: macOS and iOS updates are enforced
+        intent: Apple devices are patched on a managed schedule.
+        weight: 0.75
+        evidence_source: collector
+        collector_key: intune.endpoint_security
+        external_reference: Microsoft ZTA 24690, 24554
+        user_impact: medium
+        implementation_cost: low
+        minimum_licence: Microsoft Intune Plan 1
+        licence_service_plans: [INTUNE_A, INTUNE_EDU, INTUNE_SMBIZ]
+        remediation: Assign software update policies for macOS and iOS/iPadOS.
+        canonical_mappings:
+          - canonical: END-007
+            confidence: exact
+        scoring_rules:
+          - expression: >
+              (macos_device_count > 0 and not macos_update_policy) or
+              (ios_device_count > 0 and not ios_update_policy)
+            score: 40
+            severity: high
+            finding_text: >
+              Apple devices are enrolled without an assigned update policy
+              (macOS policy: {macos_update_policy}, iOS policy:
+              {ios_update_policy}).
+
+  - code: DEV-MOBILE
+    name: Devices — mobile app protection
+    description: >
+      App protection keeps organisational data inside managed apps, including
+      on personal phones that will never be enrolled.
+    weight: 1.0
+    order: 9
+    controls:
+      - code: ZT-DV-30
+        name: iOS app protection is assigned
+        intent: Organisational data on iPhones and iPads stays in managed apps.
+        weight: 1.0
+        evidence_source: collector
+        collector_key: intune.app_protection
+        external_reference: Microsoft ZTA 24548
+        user_impact: high
+        implementation_cost: low
+        minimum_licence: Microsoft Intune Plan 1
+        licence_service_plans: [INTUNE_A, INTUNE_EDU, INTUNE_SMBIZ]
+        remediation: Assign an iOS app protection policy to all users of Microsoft 365 apps.
+        canonical_mappings:
+          - canonical: END-008
+            confidence: exact
+        scoring_rules:
+          - expression: not ios_assigned
+            score: 20
+            severity: high
+            finding_text: >
+              No iOS app protection policy is assigned. Organisational data in
+              Outlook and Teams on iPhones can be copied anywhere.
+
+      - code: ZT-DV-31
+        name: Android app protection is assigned
+        intent: Organisational data on Android stays in managed apps.
+        weight: 1.0
+        evidence_source: collector
+        collector_key: intune.app_protection
+        external_reference: Microsoft ZTA 24549
+        user_impact: high
+        implementation_cost: low
+        minimum_licence: Microsoft Intune Plan 1
+        licence_service_plans: [INTUNE_A, INTUNE_EDU, INTUNE_SMBIZ]
+        remediation: Assign an Android app protection policy to all users of Microsoft 365 apps.
+        canonical_mappings:
+          - canonical: END-008
+            confidence: exact
+        scoring_rules:
+          - expression: not android_assigned
+            score: 20
+            severity: high
+            finding_text: No Android app protection policy is assigned.
+
+      - code: ZT-DV-32
+        name: App protection blocks jailbroken and rooted devices
+        intent: Managed apps refuse to open on a compromised operating system.
+        weight: 0.75
+        evidence_source: collector
+        collector_key: intune.app_protection
+        external_reference: Microsoft ZTA 51014
+        user_impact: low
+        implementation_cost: low
+        minimum_licence: Microsoft Intune Plan 1
+        licence_service_plans: [INTUNE_A, INTUNE_EDU, INTUNE_SMBIZ]
+        remediation: >
+          Set the "Jailbroken/rooted devices" conditional launch action to
+          Block access in every app protection policy.
+        canonical_mappings:
+          - canonical: END-008
+            confidence: partial
+        scoring_rules:
+          - expression: >
+              (ios_assigned and not ios_blocks_compromised) or
+              (android_assigned and not android_blocks_compromised)
+            score: 40
+            severity: high
+            finding_text: >
+              App protection policies do not block jailbroken or rooted devices
+              (iOS: {ios_blocks_compromised}, Android:
+              {android_blocks_compromised}).
+
+  # ==================================================================
+  # DATA — Microsoft Purview, SharePoint and Rights Management
+  # ==================================================================
+  # Purview areas the tenant cannot read (typically E5-only features) report
+  # `available: false` and become Investigate, never "no policies".
+  - code: DATA-CLASS
+    name: Data — classification and labelling
+    description: >
+      Data must be known before it can be protected, and Copilot surfaces
+      whatever a user can reach. Labels that exist but reach nobody are the
+      most common gap.
+    weight: 1.5
+    order: 10
+    controls:
+      - code: ZT-DA-01
+        name: Sensitivity labels are configured
+        intent: The organisation has a classification scheme.
+        weight: 1.5
+        evidence_source: collector
+        collector_key: purview.sensitivity_labels
+        external_reference: Microsoft ZTA 35003
+        user_impact: low
+        implementation_cost: medium
+        remediation: >
+          Define a small label taxonomy (Public, General, Confidential, Highly
+          Confidential) and publish it.
+        canonical_mappings:
+          - canonical: DATA-030
+            confidence: exact
+        scoring_rules:
+          - expression: active_count == 0
+            score: 0
+            severity: high
+            finding_text: No active sensitivity labels exist.
+
+      - code: ZT-DA-02
+        name: Sensitivity labels are published to users
+        intent: Labels reach the people who must apply them.
+        weight: 1.5
+        evidence_source: collector
+        collector_key: purview.label_policies
+        external_reference: Microsoft ZTA 35004
+        user_impact: medium
+        implementation_cost: low
+        remediation: Publish the labels through a label policy scoped to all users.
+        canonical_mappings:
+          - canonical: DATA-031
+            confidence: exact
+        scoring_rules:
+          - expression: labels_authored_never_published
+            score: 0
+            severity: high
+            finding_text: >
+              {label_count} labels exist but no label policy publishes them. No
+              user can apply any of them.
+          - expression: label_count > 0 and enabled_count == 0
+            score: 10
+            severity: high
+            finding_text: Label policies exist but none is enabled.
+
+      - code: ZT-DA-03
+        name: Labelling is mandatory
+        intent: Every document and email carries a classification.
+        weight: 1.0
+        evidence_source: collector
+        collector_key: purview.label_policies
+        external_reference: Microsoft ZTA 35016
+        user_impact: high
+        implementation_cost: medium
+        remediation: Require users to apply a label in the label policy.
+        canonical_mappings:
+          - canonical: DATA-031
+            confidence: partial
+        scoring_rules:
+          - expression: label_count > 0 and not mandatory_labelling
+            score: 50
+            severity: medium
+            finding_text: No enabled label policy makes labelling mandatory.
+
+      - code: ZT-DA-04
+        name: A default label is applied
+        intent: Unclassified content starts from a known baseline.
+        weight: 0.5
+        evidence_source: collector
+        collector_key: purview.label_policies
+        external_reference: Microsoft ZTA 35017
+        user_impact: medium
+        implementation_cost: low
+        remediation: Set a default label (typically General) in the label policy.
+        canonical_mappings:
+          - canonical: DATA-031
+            confidence: partial
+        scoring_rules:
+          - expression: label_count > 0 and not default_label_set
+            score: 60
+            severity: low
+            finding_text: No label policy sets a default label.
+
+      - code: ZT-DA-05
+        name: Downgrading a label requires justification
+        intent: Removing protection is a recorded, deliberate act.
+        weight: 0.5
+        evidence_source: collector
+        collector_key: purview.label_policies
+        external_reference: Microsoft ZTA 35018
+        user_impact: medium
+        implementation_cost: low
+        remediation: Require justification to remove or lower a label.
+        canonical_mappings:
+          - canonical: DATA-031
+            confidence: partial
+        scoring_rules:
+          - expression: label_count > 0 and not downgrade_justification
+            score: 60
+            severity: low
+            finding_text: Users can lower or remove a label without giving a reason.
+
+      - code: ZT-DA-06
+        name: Labels apply encryption to the most sensitive content
+        intent: Protection travels with the file, wherever it goes.
+        weight: 1.0
+        evidence_source: collector
+        collector_key: purview.sensitivity_labels
+        external_reference: Microsoft ZTA 35013
+        user_impact: high
+        implementation_cost: medium
+        remediation: Configure encryption on the Confidential and Highly Confidential labels.
+        canonical_mappings:
+          - canonical: DATA-020
+            confidence: partial
+        scoring_rules:
+          - expression: active_count > 0 and with_encryption == 0
+            score: 40
+            severity: high
+            finding_text: >
+              None of {active_count} active labels applies encryption. A
+              labelled file is readable by anyone who obtains a copy.
+
+      - code: ZT-DA-07
+        name: Auto-labelling runs in enforcement mode
+        intent: Sensitive content is classified even when users do not.
+        weight: 0.75
+        evidence_source: collector
+        collector_key: purview.auto_labelling
+        external_reference: Microsoft ZTA 35020
+        user_impact: low
+        implementation_cost: low
+        remediation: >
+          Review simulation results, then turn auto-labelling policies on for
+          SharePoint, OneDrive and Exchange.
+        canonical_mappings:
+          - canonical: DATA-030
+            confidence: partial
+        scoring_rules:
+          - expression: not available
+            score: 0
+            severity: medium
+            outcome: investigate
+            finding_text: >
+              Auto-labelling could not be read — typically an E5 or Information
+              Protection P2 feature the tenant does not hold.
+          - expression: enforced_count == 0
+            score: 50
+            severity: medium
+            finding_text: >
+              No auto-labelling policy is enforced ({count} defined,
+              {simulation_count} in simulation).
+
+      - code: ZT-DA-08
+        name: Azure Rights Management is activated in Exchange
+        intent: Encryption labels and message encryption can actually function.
+        weight: 1.0
+        evidence_source: collector
+        collector_key: exchange.irm
+        external_reference: Microsoft ZTA 35024, 35025
+        user_impact: high
+        implementation_cost: low
+        minimum_licence: Azure Rights Management
+        licence_service_plans: [RMS_S_ENTERPRISE, RMS_S_PREMIUM, RMS_S_PREMIUM2]
+        remediation: Enable Azure RMS licensing and internal licensing in IRM configuration.
+        canonical_mappings:
+          - canonical: DATA-020
+            confidence: partial
+        scoring_rules:
+          - expression: not azure_rms_licensing_enabled or not internal_licensing_enabled
+            score: 20
+            severity: high
+            finding_text: >
+              Rights Management is not fully enabled in Exchange (Azure RMS:
+              {azure_rms_licensing_enabled}, internal licensing:
+              {internal_licensing_enabled}). Encrypted labels and messages
+              cannot be applied or opened in Outlook.
+
+  - code: DATA-LOSS
+    name: Data — loss prevention and sharing
+    description: Whether sensitive data can leave, and how easily.
+    weight: 1.5
+    order: 11
+    controls:
+      - code: ZT-DA-10
+        name: Data loss prevention policies are enforced
+        intent: DLP blocks, rather than only observes.
+        weight: 1.5
+        evidence_source: collector
+        collector_key: purview.dlp_policies
+        external_reference: Microsoft ZTA 35030
+        user_impact: medium
+        implementation_cost: medium
+        remediation: >
+          Move DLP policies out of test mode once their matches have been
+          reviewed, starting with financial and personal data.
+        canonical_mappings:
+          - canonical: DATA-032
+            confidence: exact
+        scoring_rules:
+          - expression: not available
+            score: 0
+            severity: medium
+            outcome: investigate
+            finding_text: DLP policies could not be read in this tenant.
+          - expression: count == 0
+            score: 0
+            severity: high
+            finding_text: No data loss prevention policy exists.
+          - expression: enforced_count == 0
+            score: 30
+            severity: high
+            finding_text: >
+              {count} DLP policies exist but none is enforced ({test_mode_count}
+              in test mode).
+
+      - code: ZT-DA-11
+        name: DLP rules block sensitive content
+        intent: At least some detections stop the action rather than notify.
+        weight: 1.0
+        evidence_source: collector
+        collector_key: purview.dlp_rules
+        user_impact: medium
+        implementation_cost: medium
+        remediation: Add block actions (with override for business need) to the key DLP rules.
+        canonical_mappings:
+          - canonical: DATA-032
+            confidence: partial
+        scoring_rules:
+          - expression: active_count > 0 and blocking_count == 0
+            score: 40
+            severity: medium
+            finding_text: >
+              All {active_count} active DLP rules only notify; none blocks.
+
+      - code: ZT-DA-12
+        name: Anyone links are disabled in SharePoint and OneDrive
+        intent: No organisational file is reachable without authentication.
+        weight: 1.0
+        evidence_source: collector
+        collector_key: graph.sharepoint_settings
+        user_impact: medium
+        implementation_cost: low
+        remediation: >
+          Set external sharing to "New and existing guests" at most, so every
+          shared link requires sign-in.
+        canonical_mappings:
+          - canonical: AI-004
+            confidence: partial
+        scoring_rules:
+          - expression: anyone_links_allowed
+            score: 30
+            severity: high
+            finding_text: >
+              SharePoint permits "Anyone" links: files can be shared with
+              unauthenticated, forwardable links.
+
+      - code: ZT-DA-13
+        name: External users cannot reshare
+        intent: A guest cannot pass access on to someone the owner never chose.
+        weight: 0.5
+        evidence_source: collector
+        collector_key: graph.sharepoint_settings
+        user_impact: low
+        implementation_cost: low
+        remediation: Turn off "Allow guests to share items they don't own".
+        canonical_mappings:
+          - canonical: AI-004
+            confidence: partial
+        scoring_rules:
+          - expression: external_resharing_allowed
+            score: 60
+            severity: low
+            finding_text: Guests can reshare items they do not own.
+
+      - code: ZT-DA-14
+        name: Unmanaged devices cannot sync files
+        intent: OneDrive sync is limited to managed, domain-joined devices.
+        weight: 0.5
+        evidence_source: collector
+        collector_key: graph.sharepoint_settings
+        user_impact: medium
+        implementation_cost: low
+        remediation: Restrict OneDrive sync to devices joined to the organisation's domains.
+        canonical_mappings:
+          - canonical: END-002
+            confidence: partial
+        scoring_rules:
+          - expression: not unmanaged_sync_restricted
+            score: 70
+            severity: low
+            finding_text: OneDrive will sync organisational files to any device.
+
+  - code: DATA-GOV
+    name: Data — governance and insider risk
+    description: Retention, audit, insider risk and AI interaction oversight.
+    weight: 1.0
+    order: 12
+    controls:
+      - code: ZT-DA-20
+        name: Unified audit logging is enabled
+        intent: Activity is recorded, so any incident can be investigated afterwards.
+        weight: 1.5
+        evidence_source: collector
+        collector_key: purview.audit_retention
+        user_impact: low
+        implementation_cost: low
+        remediation: Enable unified audit log ingestion. It cannot be recovered retrospectively.
+        canonical_mappings:
+          - canonical: OPS-022
+            confidence: exact
+        scoring_rules:
+          - expression: not unified_audit_enabled
+            score: 0
+            severity: critical
+            finding_text: >
+              Unified audit logging is off. Evidence of past activity does not
+              exist and cannot be recovered.
+
+      - code: ZT-DA-21
+        name: Email retention policies are configured
+        intent: Mail is retained for the period the organisation must keep it.
+        weight: 0.75
+        evidence_source: collector
+        collector_key: purview.retention
+        external_reference: Microsoft ZTA 35028
+        user_impact: medium
+        implementation_cost: medium
+        remediation: Apply a retention policy to Exchange mailboxes.
+        canonical_mappings:
+          - canonical: DATA-033
+            confidence: exact
+        scoring_rules:
+          - expression: covers_exchange == 0
+            score: 40
+            severity: medium
+            finding_text: No retention policy covers Exchange mail.
+
+      - code: ZT-DA-22
+        name: Insider risk management policies are enabled
+        intent: Risky data handling, including through AI, is detected.
+        weight: 0.75
+        evidence_source: collector
+        collector_key: purview.insider_risk
+        external_reference: Microsoft ZTA 35038
+        user_impact: medium
+        implementation_cost: medium
+        remediation: Enable insider risk policies, including the risky AI usage template.
+        canonical_mappings:
+          - canonical: DATA-036
+            confidence: exact
+        scoring_rules:
+          - expression: not available
+            score: 0
+            severity: medium
+            outcome: investigate
+            finding_text: >
+              Insider Risk Management could not be read — typically an E5
+              feature the tenant does not hold.
+          - expression: enabled_count == 0
+            score: 50
+            severity: medium
+            finding_text: No insider risk management policy is enabled.
+
+      - code: ZT-DA-23
+        name: Communication compliance covers AI interactions
+        intent: Prompts and responses in Copilot are subject to oversight.
+        weight: 0.5
+        evidence_source: collector
+        collector_key: purview.communication_compliance
+        external_reference: Microsoft ZTA 35039
+        user_impact: medium
+        implementation_cost: medium
+        remediation: >
+          Create a communication compliance policy that includes Microsoft
+          Copilot interactions.
+        canonical_mappings:
+          - canonical: DATA-035
+            confidence: exact
+        # The policy's locations are not in the collected fields, so a policy
+        # existing is necessary but not proof that it covers Copilot.
+        scoring_rules:
+          - expression: not available
+            score: 0
+            severity: low
+            outcome: investigate
+            finding_text: Communication compliance could not be read in this tenant.
+          - expression: enabled_count == 0
+            score: 60
+            severity: low
+            finding_text: No communication compliance policy is enabled.
+
+  # ==================================================================
+  # SECURITY OPERATIONS — Defender, email protection, Sentinel
+  # ==================================================================
+  - code: SECOPS-DET
+    name: Security operations — detection and response
+    description: >
+      Assume breach. Detection only matters if signals are collected, kept and
+      acted on.
+    weight: 1.0
+    order: 13
+    controls:
+      - code: ZT-SO-01
+        name: Microsoft Secure Score is maintained
+        intent: The tenant's own posture metric is tracked and improving.
+        weight: 1.0
+        evidence_source: collector
+        collector_key: defender.secure_score
+        user_impact: low
+        implementation_cost: medium
+        remediation: >
+          Review Secure Score recommendations monthly and track the score
+          against a target.
+        canonical_mappings:
+          - canonical: SEC-001
+            confidence: exact
+        scoring_rules:
+          - expression: not available
+            score: 0
+            severity: medium
+            outcome: investigate
+            finding_text: No Secure Score was returned for this tenant.
+          - expression: score_pct < 40
+            score: 20
+            severity: high
+            finding_text: >
+              Secure Score is {score_pct}% ({current_score} of {max_score}).
+              Similar-sized organisations average {similar_size_average}.
+          - expression: score_pct < 60
+            score: 60
+            severity: medium
+            finding_text: >
+              Secure Score is {score_pct}% ({current_score} of {max_score}).
+              Similar-sized organisations average {similar_size_average}.
+
+      - code: ZT-SO-02
+        name: Serious incidents are triaged promptly
+        intent: High and medium incidents do not sit open for more than a week.
+        weight: 1.5
+        evidence_source: collector
+        collector_key: defender.incidents
+        external_reference: Microsoft ZTA 41061
+        user_impact: low
+        implementation_cost: medium
+        minimum_licence: a Microsoft Defender product
+        licence_service_plans:
+          [MTP, ATP_ENTERPRISE, THREAT_INTELLIGENCE, WINDEFATP, MDE_LITE, MDE_SMB, ATA, ADALLOM_S_STANDALONE]
+        remediation: >
+          Assign every high-severity incident on creation and work the backlog
+          down; consider a managed detection and response service.
+        canonical_mappings:
+          - canonical: SEC-002
+            confidence: exact
+        scoring_rules:
+          - expression: serious_older_than_7_days > 0
+            score: 10
+            severity: high
+            finding_text: >
+              {serious_older_than_7_days} high or medium incidents have been
+              open for more than seven days ({open_count} open in total).
+          - expression: unassigned_high_count > 0
+            score: 50
+            severity: medium
+            finding_text: >
+              {unassigned_high_count} high-severity incidents have no owner.
+
+      - code: ZT-SO-03
+        name: Defender for Identity sensors are deployed and healthy
+        intent: On-premises Active Directory attacks are detected.
+        weight: 1.0
+        evidence_source: collector
+        collector_key: defender.identity_health
+        external_reference: Microsoft ZTA 41002, 41018
+        user_impact: low
+        implementation_cost: medium
+        minimum_licence: Microsoft Defender for Identity
+        licence_service_plans: [ATA]
+        remediation: >
+          Install the sensor on every domain controller, AD FS, AD CS and Entra
+          Connect server, and resolve open health issues.
+        canonical_mappings:
+          - canonical: SEC-003
+            confidence: exact
+        scoring_rules:
+          - expression: open_high_count > 0
+            score: 20
+            severity: high
+            finding_text: >
+              {open_high_count} high-severity Defender for Identity health
+              issues are open ({open_issue_count} in total).
+          - expression: sensors_readable and sensor_count == 0
+            score: 30
+            severity: medium
+            outcome: investigate
+            finding_text: >
+              Defender for Identity is licensed but no sensor is deployed.
+              Confirm whether the organisation runs on-premises Active Directory.
+          - expression: open_issue_count > 0
+            score: 70
+            severity: low
+            finding_text: "{open_issue_count} Defender for Identity health issues are open."
+
+      - code: ZT-SO-04
+        name: Entra ID logs are exported
+        intent: Sign-in and audit logs outlive Entra's 30-day retention.
+        weight: 1.0
+        evidence_source: collector
+        collector_key: entra.diagnostic_settings
+        external_reference: Microsoft ZTA 21860
+        user_impact: low
+        implementation_cost: medium
+        minimum_licence: Microsoft Entra ID P1
+        licence_service_plans: [AAD_PREMIUM, AAD_PREMIUM_P2]
+        remediation: >
+          Add an Entra diagnostic setting sending SignInLogs and AuditLogs to
+          Log Analytics or a SIEM.
+        canonical_mappings:
+          - canonical: OPS-020
+            confidence: exact
+        scoring_rules:
+          - expression: not sign_in_logs_exported or not audit_logs_exported
+            score: 20
+            severity: high
+            finding_text: >
+              Entra sign-in and audit logs are not both exported
+              ({setting_count} diagnostic settings; exported:
+              {categories_exported}). After 30 days they are gone.
+
+      - code: ZT-SO-05
+        name: A SIEM collects security events
+        intent: Signals from identity, endpoint and email are correlated in one place.
+        weight: 1.0
+        evidence_source: collector
+        collector_key: azure.sentinel
+        external_reference: Microsoft ZTA 61002
+        user_impact: low
+        implementation_cost: medium
+        remediation: >
+          Onboard Microsoft Sentinel, or document the third-party SIEM and the
+          Microsoft sources it ingests.
+        canonical_mappings:
+          - canonical: SEC-006
+            confidence: exact
+        # Many regulated customers run a third-party SIEM, which ARM cannot see.
+        scoring_rules:
+          - expression: sentinel_workspace_count == 0
+            score: 30
+            severity: medium
+            outcome: investigate
+            finding_text: >
+              No Microsoft Sentinel workspace was found. Confirm whether a
+              third-party SIEM ingests Microsoft 365 and Entra signals.
+
+      - code: ZT-SO-06
+        name: Sentinel ingests Entra ID and Defender XDR
+        intent: The SIEM receives the identity and XDR signals Zero Trust depends on.
+        weight: 0.75
+        evidence_source: collector
+        collector_key: azure.sentinel
+        external_reference: Microsoft ZTA 61016, 61024
+        user_impact: low
+        implementation_cost: low
+        remediation: Enable the Microsoft Entra ID and Microsoft Defender XDR data connectors.
+        canonical_mappings:
+          - canonical: SEC-006
+            confidence: partial
+        scoring_rules:
+          - expression: >
+              sentinel_workspace_count > 0 and
+              (not has_entra_connector or not has_xdr_connector)
+            score: 40
+            severity: high
+            finding_text: >
+              Sentinel is missing core connectors (Entra ID:
+              {has_entra_connector}, Defender XDR: {has_xdr_connector}).
+              Connected: {connector_kinds}.
+
+      - code: ZT-SO-07
+        name: Defender CSPM covers every subscription
+        intent: Cloud posture, including attack paths, is assessed everywhere.
+        weight: 0.75
+        evidence_source: collector
+        collector_key: azure.defender_plans
+        external_reference: Microsoft ZTA 61004
+        user_impact: low
+        implementation_cost: medium
+        remediation: Enable the Defender CSPM plan on every production subscription.
+        canonical_mappings:
+          - canonical: SEC-007
+            confidence: exact
+        scoring_rules:
+          - expression: subscriptions_without_cspm > 0
+            score: 50
+            severity: medium
+            finding_text: >
+              {subscriptions_without_cspm} of {subscription_count}
+              subscriptions do not have Defender CSPM:
+              {subscriptions_without_cspm_names}.
+
+      - code: ZT-SO-08
+        name: Defender for AI protects subscriptions hosting Azure OpenAI
+        intent: Prompt injection and AI data exfiltration are detected where models run.
+        weight: 0.75
+        evidence_source: collector
+        collector_key: azure.defender_plans
+        external_reference: Microsoft ZTA 61022
+        user_impact: low
+        implementation_cost: low
+        remediation: Enable the Defender for AI Services plan on each listed subscription.
+        canonical_mappings:
+          - canonical: SEC-007
+            confidence: partial
+        scoring_rules:
+          - expression: ai_subscriptions_without_defender > 0
+            score: 30
+            severity: high
+            finding_text: >
+              {ai_subscriptions_without_defender} subscriptions host Azure
+              OpenAI or AI Services without Defender for AI:
+              {ai_subscriptions_without_defender_names}.
+
+  - code: SECOPS-MAIL
+    name: Security operations — email protection
+    description: >
+      Email remains the commonest way in. These controls decide whether links
+      and attachments are detonated and whether the domain can be spoofed.
+    weight: 1.0
+    order: 14
+    controls:
+      - code: ZT-SO-10
+        name: Safe Links protects email
+        intent: URLs are checked at the moment of click, not just at delivery.
+        weight: 1.0
+        evidence_source: collector
+        collector_key: exchange.threat_protection
+        external_reference: Microsoft ZTA 41032
+        user_impact: low
+        implementation_cost: low
+        minimum_licence: Microsoft Defender for Office 365
+        licence_service_plans: [ATP_ENTERPRISE, THREAT_INTELLIGENCE]
+        remediation: Turn on the Standard preset security policy, or an equivalent Safe Links policy.
+        canonical_mappings:
+          - canonical: SEC-004
+            confidence: exact
+        scoring_rules:
+          - expression: not safe_links_enabled
+            score: 20
+            severity: high
+            finding_text: No enabled Safe Links policy or preset policy protects email.
+          - expression: not safe_links_click_through_blocked
+            score: 70
+            severity: low
+            finding_text: Users can click through Safe Links warnings to malicious sites.
+
+      - code: ZT-SO-11
+        name: Safe Attachments detonates attachments
+        intent: Unknown attachments are opened in a sandbox before users can.
+        weight: 1.0
+        evidence_source: collector
+        collector_key: exchange.threat_protection
+        external_reference: Microsoft ZTA 41031
+        user_impact: low
+        implementation_cost: low
+        minimum_licence: Microsoft Defender for Office 365
+        licence_service_plans: [ATP_ENTERPRISE, THREAT_INTELLIGENCE]
+        remediation: >
+          Turn on the Standard preset security policy, and Safe Attachments for
+          SharePoint, OneDrive and Teams.
+        canonical_mappings:
+          - canonical: SEC-004
+            confidence: exact
+        scoring_rules:
+          - expression: not safe_attachments_enabled
+            score: 20
+            severity: high
+            finding_text: No enabled Safe Attachments policy blocks malicious attachments.
+          - expression: not safe_attachments_for_files
+            score: 60
+            severity: medium
+            finding_text: Safe Attachments is off for SharePoint, OneDrive and Teams.
+
+      - code: ZT-SO-12
+        name: Anti-phishing protects against impersonation
+        intent: Mail impersonating executives and the organisation's domains is caught.
+        weight: 1.0
+        evidence_source: collector
+        collector_key: exchange.threat_protection
+        external_reference: Microsoft ZTA 41033
+        user_impact: low
+        implementation_cost: low
+        minimum_licence: Microsoft Defender for Office 365
+        licence_service_plans: [ATP_ENTERPRISE, THREAT_INTELLIGENCE]
+        remediation: >
+          Enable user and domain impersonation protection and mailbox
+          intelligence in the anti-phishing policy.
+        canonical_mappings:
+          - canonical: SEC-004
+            confidence: partial
+        scoring_rules:
+          - expression: not impersonation_protection_enabled
+            score: 30
+            severity: high
+            finding_text: No anti-phishing policy protects against user or domain impersonation.
+          - expression: not mailbox_intelligence_enabled
+            score: 70
+            severity: low
+            finding_text: Mailbox intelligence protection is off.
+
+      - code: ZT-SO-13
+        name: Spoof intelligence is enabled
+        intent: Mail claiming to be from senders it is not is detected.
+        weight: 0.5
+        evidence_source: collector
+        collector_key: exchange.threat_protection
+        user_impact: low
+        implementation_cost: low
+        remediation: Enable spoof intelligence in the default anti-phishing policy.
+        canonical_mappings:
+          - canonical: SEC-004
+            confidence: partial
+        scoring_rules:
+          - expression: not spoof_intelligence_enabled
+            score: 30
+            severity: high
+            finding_text: Spoof intelligence is disabled in every anti-phishing policy.
+
+      - code: ZT-SO-14
+        name: DMARC is published and enforced
+        intent: Nobody can send mail that passes as the organisation's own domains.
+        weight: 1.5
+        evidence_source: collector
+        collector_key: exchange.email_authentication
+        user_impact: low
+        implementation_cost: medium
+        remediation: >
+          Publish a DMARC record for every sending domain, monitor reports, then
+          move to p=quarantine and p=reject.
+        canonical_mappings:
+          - canonical: SEC-005
+            confidence: exact
+        scoring_rules:
+          - expression: domains_without_dmarc > 0
+            score: 10
+            severity: high
+            finding_text: >
+              {domains_without_dmarc} of {domain_count} domains publish no
+              DMARC record: {domains_without_dmarc_names}. They can be spoofed
+              freely.
+          - expression: domains_dmarc_not_enforced > 0
+            score: 50
+            severity: medium
+            finding_text: >
+              DMARC is set to p=none, which reports but blocks nothing, on:
+              {domains_dmarc_not_enforced_names}.
+
+      - code: ZT-SO-15
+        name: SPF and DKIM are configured
+        intent: Receiving servers can verify the organisation's mail.
+        weight: 1.0
+        evidence_source: collector
+        collector_key: exchange.email_authentication
+        user_impact: low
+        implementation_cost: low
+        remediation: Publish SPF for every sending domain and enable DKIM signing in Exchange.
+        canonical_mappings:
+          - canonical: SEC-005
+            confidence: partial
+        scoring_rules:
+          - expression: domains_without_spf > 0
+            score: 30
+            severity: high
+            finding_text: "Domains with no SPF record: {domains_without_spf_names}."
+          - expression: domains_without_dkim > 0
+            score: 50
+            severity: medium
+            finding_text: "Domains not DKIM-signed: {domains_without_dkim_names}."
+
+      - code: ZT-SO-16
+        name: External auto-forwarding is blocked
+        intent: Mail cannot be silently forwarded to an external mailbox.
+        weight: 1.0
+        evidence_source: collector
+        collector_key: exchange.mail_flow
+        user_impact: medium
+        implementation_cost: low
+        remediation: Set automatic forwarding to Off in the outbound spam filter policies.
+        canonical_mappings:
+          - canonical: SEC-004
+            confidence: partial
+        scoring_rules:
+          - expression: external_forwarding_allowed
+            score: 20
+            severity: high
+            finding_text: >
+              Automatic forwarding to external addresses is allowed by:
+              {forwarding_policies}. This is the commonest way compromised
+              mailboxes leak mail.
+
+      - code: ZT-SO-17
+        name: SMTP AUTH is disabled
+        intent: Mail cannot be sent with a password alone over a legacy protocol.
+        weight: 0.75
+        evidence_source: collector
+        collector_key: exchange.mail_flow
+        user_impact: medium
+        implementation_cost: low
+        remediation: >
+          Disable SMTP AUTH organisation-wide and enable it per mailbox only for
+          devices that need it.
+        canonical_mappings:
+          - canonical: IAM-010
+            confidence: partial
+        scoring_rules:
+          - expression: not smtp_auth_disabled
+            score: 50
+            severity: medium
+            finding_text: SMTP client authentication is enabled organisation-wide.
+
+      - code: ZT-SO-18
+        name: Mailbox auditing and external tagging are on
+        intent: Mailbox activity is recorded, and users can see mail from outside.
+        weight: 0.5
+        evidence_source: collector
+        collector_key: exchange.mail_flow
+        user_impact: low
+        implementation_cost: low
+        remediation: >
+          Ensure mailbox auditing is not disabled, and enable external sender
+          identification in Outlook.
+        canonical_mappings:
+          - canonical: OPS-022
+            confidence: partial
+        scoring_rules:
+          - expression: not mailbox_audit_enabled
+            score: 0
+            severity: high
+            finding_text: Mailbox auditing is disabled for the organisation.
+          - expression: not external_sender_tagging
+            score: 70
+            severity: low
+            finding_text: Outlook does not tag mail from external senders.
+
+  # ==================================================================
+  # NETWORK — Azure
+  # ==================================================================
+  # Controls bite only where the resource exists. No Application Gateway means
+  # no WAF to misconfigure — a pass, not a gap.
+  - code: NETWORK
+    name: Network — Azure network security
+    description: >
+      Segment, inspect and protect what is exposed. Read with the Reader role at
+      Tenant Root Group already required for the landing zone assessment.
+    weight: 1.0
+    order: 15
+    controls:
+      - code: ZT-NW-01
+        name: Management ports are not exposed to the internet
+        intent: RDP and SSH are reached through Bastion or just-in-time access only.
+        weight: 2.0
+        evidence_source: collector
+        collector_key: azure.network_security
+        user_impact: low
+        implementation_cost: low
+        remediation: >
+          Remove inbound allow rules from the internet to 22, 3389 and WinRM;
+          use Azure Bastion or Defender just-in-time VM access.
+        canonical_mappings:
+          - canonical: NET-002
+            confidence: exact
+        scoring_rules:
+          - expression: exposed_management_rule_count > 0
+            score: 0
+            severity: critical
+            finding_text: >
+              {exposed_management_rule_count} network security group rules
+              allow management ports from the internet:
+              {exposed_management_rules}.
+
+      - code: ZT-NW-02
+        name: Web application firewalls run in prevention mode
+        intent: WAF blocks attacks rather than only logging them.
+        weight: 1.0
+        evidence_source: collector
+        collector_key: azure.network_security
+        external_reference: Microsoft ZTA 25541, 25543
+        user_impact: low
+        implementation_cost: low
+        remediation: Switch each WAF policy to Prevention after reviewing its detection logs.
+        canonical_mappings:
+          - canonical: NET-010
+            confidence: exact
+        scoring_rules:
+          - expression: waf_not_prevention > 0
+            score: 20
+            severity: high
+            finding_text: >
+              {waf_not_prevention} WAF policies are disabled or in detection
+              mode: {waf_not_prevention_names}.
+          - expression: gateways_without_waf > 0
+            score: 40
+            severity: medium
+            outcome: investigate
+            finding_text: >
+              {gateways_without_waf} Application Gateways have no WAF:
+              {gateways_without_waf_names}. Confirm whether they publish web
+              applications.
+
+      - code: ZT-NW-03
+        name: WAF managed rule sets and body inspection are on
+        intent: The WAF inspects requests fully against current rule sets.
+        weight: 0.75
+        evidence_source: collector
+        collector_key: azure.network_security
+        external_reference: Microsoft ZTA 26879, 26881, 26882
+        user_impact: low
+        implementation_cost: low
+        remediation: >
+          Assign the default (DRS/OWASP) and bot manager rule sets and enable
+          request body inspection on every WAF policy.
+        canonical_mappings:
+          - canonical: NET-010
+            confidence: partial
+        scoring_rules:
+          - expression: waf_without_default_rules > 0 or waf_without_body_inspection > 0
+            score: 30
+            severity: high
+            finding_text: >
+              WAF policies are missing core inspection ({waf_without_default_rules}
+              without the default rule set, {waf_without_body_inspection} without
+              request body inspection).
+          - expression: waf_without_bot_rules > 0
+            score: 70
+            severity: low
+            finding_text: "{waf_without_bot_rules} WAF policies have no bot protection rule set."
+
+      - code: ZT-NW-04
+        name: Azure Firewall enforces threat intelligence and IDPS
+        intent: Known-malicious traffic is denied, not merely alerted on.
+        weight: 1.0
+        evidence_source: collector
+        collector_key: azure.network_security
+        external_reference: Microsoft ZTA 25537, 25539
+        user_impact: low
+        implementation_cost: low
+        remediation: >
+          Set threat intelligence to Alert and deny and, on Premium, IDPS to
+          Alert and deny in the firewall policy.
+        canonical_mappings:
+          - canonical: NET-011
+            confidence: exact
+        scoring_rules:
+          - expression: firewalls_threat_intel_not_deny > 0
+            score: 30
+            severity: high
+            finding_text: >
+              {firewalls_threat_intel_not_deny} of {firewall_count} firewalls do
+              not deny traffic to known-malicious addresses.
+          - expression: firewalls_idps_not_deny > 0
+            score: 60
+            severity: medium
+            finding_text: >
+              {firewalls_idps_not_deny} of {firewall_count} firewalls do not run
+              intrusion prevention in deny mode.
+
+      - code: ZT-NW-05
+        name: Azure Firewall inspects outbound TLS
+        intent: Encrypted egress is not a blind spot.
+        weight: 0.5
+        evidence_source: collector
+        collector_key: azure.network_security
+        external_reference: Microsoft ZTA 25550
+        user_impact: medium
+        implementation_cost: high
+        remediation: Configure TLS inspection with an enterprise CA on Azure Firewall Premium.
+        canonical_mappings:
+          - canonical: NET-011
+            confidence: partial
+        scoring_rules:
+          - expression: firewalls_without_tls_inspection > 0
+            score: 70
+            severity: low
+            finding_text: >
+              {firewalls_without_tls_inspection} firewalls do not inspect
+              outbound TLS.
+
+      - code: ZT-NW-06
+        name: Public endpoints are protected against DDoS
+        intent: Internet-facing workloads have DDoS protection beyond the platform default.
+        weight: 0.75
+        evidence_source: collector
+        collector_key: azure.network_security
+        external_reference: Microsoft ZTA 25533
+        user_impact: low
+        implementation_cost: medium
+        remediation: >
+          Enable DDoS Network Protection on virtual networks with public
+          endpoints, or DDoS IP Protection on individual public IPs.
+        canonical_mappings:
+          - canonical: NET-012
+            confidence: exact
+        scoring_rules:
+          - expression: public_ip_count > 0 and not has_ddos_protection
+            score: 50
+            severity: medium
+            finding_text: >
+              {public_ip_count} public IP addresses exist and no virtual
+              network or IP has DDoS protection enabled.
+
+      - code: ZT-NW-07
+        name: Firewalls and gateways log to diagnostics
+        intent: Network security devices leave a record.
+        weight: 0.75
+        evidence_source: collector
+        collector_key: azure.network_security
+        external_reference: Microsoft ZTA 26887
+        user_impact: low
+        implementation_cost: low
+        remediation: Add diagnostic settings sending firewall and WAF logs to Log Analytics.
+        canonical_mappings:
+          - canonical: NET-013
+            confidence: exact
+        scoring_rules:
+          - expression: security_devices_without_diagnostics > 0
+            score: 40
+            severity: medium
+            finding_text: >
+              {security_devices_without_diagnostics} firewalls or application
+              gateways have no diagnostic settings:
+              {security_devices_without_diagnostics_names}.
+
+      - code: ZT-NW-08
+        name: Egress is routed through inspection
+        intent: Workloads reach the internet only through a firewall.
+        weight: 0.75
+        evidence_source: collector
+        collector_key: azure.network_security
+        external_reference: Microsoft ZTA 25535
+        user_impact: medium
+        implementation_cost: medium
+        remediation: >
+          Route 0.0.0.0/0 from workload subnets to Azure Firewall or a network
+          virtual appliance, or use Virtual WAN routing intent.
+        canonical_mappings:
+          - canonical: NET-014
+            confidence: exact
+        # Virtual WAN routing intent sends traffic through the hub without any
+        # route table, which this collector does not read.
+        scoring_rules:
+          - expression: vnet_count > 0 and not default_route_to_appliance
+            score: 50
+            severity: medium
+            outcome: investigate
+            finding_text: >
+              No route table sends default traffic to a firewall across
+              {vnet_count} virtual networks. Confirm whether Virtual WAN routing
+              intent is in use.

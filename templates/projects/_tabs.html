@@ -1,0 +1,73 @@
+{% comment %}
+The phase tab strip.
+
+Every tab is always a link — state is information, never permission. Consultants
+legitimately work out of order (re-running collection after a report is drafted
+is normal), and a UI that blocks that is wrong about the job rather than
+protective. See apps/engagements/phases.py.
+
+Each state pairs a colour with a distinct glyph, so the strip is readable
+without relying on colour alone.
+{% endcomment %}
+<div class="tab-strip" id="project-tabs" role="tablist">
+  {% for phase in progress %}
+    {% url 'projects:'|add:phase.key reference=project.reference as tab_url %}
+    <a href="{{ tab_url }}"
+       role="tab"
+       aria-selected="{% if active_tab == phase.key %}true{% else %}false{% endif %}"
+       class="{% if active_tab == phase.key %}tab-item-active{% else %}tab-item{% endif %}">
+
+      <span class="{% if active_tab == phase.key %}tab-label-active{% else %}tab-label{% endif %}">
+        {% if phase.state == "done" %}
+          <svg width="13" height="13" viewBox="0 0 16 16" fill="currentColor"
+               class="phase-done" aria-hidden="true">
+            <path d="M8 1.5a6.5 6.5 0 100 13 6.5 6.5 0 000-13zm3.1 4.4a.5.5 0 010 .7l-4 4a.5.5 0 01-.7 0L4.9 9.1a.5.5 0 11.7-.7l1.15 1.15 3.65-3.65a.5.5 0 01.7 0z"/>
+          </svg>
+        {% elif phase.state == "active" %}
+          <span class="relative flex h-3 w-3 items-center justify-center" aria-hidden="true">
+            <span class="absolute h-3 w-3 animate-ping rounded-full bg-brand-140 opacity-70"></span>
+            <span class="relative h-1.5 w-1.5 rounded-full bg-brand-80"></span>
+          </span>
+        {% elif phase.state == "attention" %}
+          <svg width="13" height="13" viewBox="0 0 16 16" fill="currentColor"
+               class="phase-attention" aria-hidden="true">
+            <path d="M7.1 2.2a1 1 0 011.8 0l5 9A1 1 0 0113 12.7H3a1 1 0 01-.9-1.5l5-9zM8 5.5a.5.5 0 00-.5.5v3a.5.5 0 001 0V6a.5.5 0 00-.5-.5zm0 5.9a.65.65 0 110-1.3.65.65 0 010 1.3z"/>
+          </svg>
+        {% elif phase.state == "blocked" %}
+          <svg width="13" height="13" viewBox="0 0 16 16" fill="currentColor"
+               class="phase-blocked" aria-hidden="true">
+            <path d="M8 1.5a6.5 6.5 0 100 13 6.5 6.5 0 000-13zM5.6 5.6a.5.5 0 01.7 0L8 7.3l1.7-1.7a.5.5 0 11.7.7L8.7 8l1.7 1.7a.5.5 0 01-.7.7L8 8.7l-1.7 1.7a.5.5 0 01-.7-.7L7.3 8 5.6 6.3a.5.5 0 010-.7z"/>
+          </svg>
+        {% else %}
+          <span class="dot bg-neutral-grey82" aria-hidden="true"></span>
+        {% endif %}
+
+        {{ phase.label }}
+      </span>
+
+      <span class="tab-detail">{{ phase.detail }}</span>
+    </a>
+  {% endfor %}
+</div>
+
+{% comment %}
+The single next action. Blocked and attention outrank simply-unstarted work:
+a failed consent is more urgent than a report not yet written, even though the
+report is later in the sequence.
+{% endcomment %}
+{% with step=progress.next_step %}
+  {% if step and step.next_action and step.key != active_tab %}
+    <div class="next-step">
+      <svg width="15" height="15" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"
+           class="mt-0.5 shrink-0 {% if step.state == 'blocked' %}phase-blocked{% elif step.state == 'attention' %}phase-attention{% else %}phase-active{% endif %}">
+        <path d="M8 1.5a6.5 6.5 0 100 13 6.5 6.5 0 000-13zM8 4.4a.7.7 0 110 1.4.7.7 0 010-1.4zm.5 2.9v4a.5.5 0 01-1 0v-4a.5.5 0 011 0z"/>
+      </svg>
+      <div class="min-w-0">
+        <span class="font-semibold">Next — {{ step.label }}:</span>
+        {{ step.next_action }}
+        <a href="{% url 'projects:'|add:step.key reference=project.reference %}"
+           class="ml-1 whitespace-nowrap text-brand-70 hover:underline">Go →</a>
+      </div>
+    </div>
+  {% endif %}
+{% endwith %}

@@ -1,0 +1,17 @@
+{% extends "base_anon.html" %}
+{% comment %}
+Public. Deliberately says nothing about whether the report exists.
+{% endcomment %}
+{% block title %}Link unavailable{% endblock %}
+
+{% block content %}
+<div class="w-full max-w-lg card p-8 text-center shadow-fluent-16">
+  <h1 class="text-lg font-semibold text-neutral-grey14">
+    This link is no longer available
+  </h1>
+  <p class="mt-3 text-sm text-neutral-grey38">
+    It may have expired, been revoked, or reached its download limit. Please contact
+    your CPS consultant for a new one.
+  </p>
+</div>
+{% endblock %}

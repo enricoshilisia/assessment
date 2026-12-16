@@ -1,0 +1,96 @@
+{% extends "base.html" %}
+{% block title %}{{ framework }}{% endblock %}
+
+{% block content %}
+<div class="flex items-start justify-between">
+  <div>
+    <h1 class="text-2xl font-semibold text-neutral-grey14">{{ framework.name }}</h1>
+    <p class="mt-1 text-sm text-neutral-grey38">
+      Version {{ framework.version }} · {{ framework.get_scoring_model_display }}
+    </p>
+  </div>
+  <div class="flex flex-wrap gap-2">
+    <a href="{% url 'catalog:export_yaml' framework.pk %}" class="btn-secondary">
+      Export YAML
+    </a>
+    {% if framework.is_editable and "publish_frameworks" in can %}
+      <form method="post" action="{% url 'catalog:publish' framework.pk %}">
+        {% csrf_token %}<button class="btn-primary">Publish</button>
+      </form>
+    {% endif %}
+    {% if not framework.is_editable and "author_frameworks" in can %}
+      <form method="post" action="{% url 'catalog:new_version' framework.pk %}"
+            class="flex gap-2">
+        {% csrf_token %}
+        <input type="text" name="version" placeholder="2.0" class="field w-20">
+        <button class="btn-secondary">New version</button>
+      </form>
+    {% endif %}
+  </div>
+</div>
+
+{% if not framework.is_editable %}
+  <p class="mt-4 rounded border border-neutral-grey88 bg-neutral-grey96 p-3 text-sm text-neutral-grey38">
+    This version is published and read-only. Assessments pin it, so editing would
+    retroactively change documents already delivered. Create a new version instead.
+  </p>
+{% endif %}
+
+{% if unmapped_count %}
+  <p class="mt-4 rounded border border-status-warning bg-status-warning-bg p-3 text-sm text-[#8a5700]">
+    {{ unmapped_count }} control(s) have no canonical mapping. Unmapped controls cannot
+    roll up to the portfolio dashboard.
+    <a href="{% url 'taxonomy:coverage' %}" class="underline">Coverage report</a>
+  </p>
+{% endif %}
+
+<div class="mt-8 space-y-6">
+  {% for pillar in pillars %}
+    <section class="card-pad">
+      <h2 class="font-semibold text-neutral-grey14">
+        <span class="font-mono text-xs text-neutral-grey38">{{ pillar.code }}</span>
+        {{ pillar.name }}
+        <span class="ml-2 text-xs font-normal text-neutral-grey56">weight {{ pillar.weight }}</span>
+      </h2>
+      <table class="mt-4 table-base">
+        <thead class="table-head">
+          <tr>
+            <th class="py-2">Control</th><th class="py-2">Source</th>
+            <th class="py-2">Collector</th><th class="py-2">Canonical</th>
+            <th class="py-2 text-right">Rules</th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-neutral-grey94">
+          {% for control in pillar.controls.all %}
+            <tr>
+              <td class="py-3">
+                <span class="font-mono text-xs text-neutral-grey38">{{ control.code }}</span>
+                <div>{{ control.name }}</div>
+                {% if control.external_reference or control.minimum_licence %}
+                  <div class="mt-0.5 text-xs text-neutral-grey56">
+                    {{ control.external_reference }}
+                    {% if control.external_reference and control.minimum_licence %}·{% endif %}
+                    {% if control.minimum_licence %}requires {{ control.minimum_licence }}{% endif %}
+                  </div>
+                {% endif %}
+              </td>
+              <td class="py-3 text-neutral-grey38">{{ control.get_evidence_source_display }}</td>
+              <td class="py-3 font-mono text-xs text-neutral-grey38">
+                {{ control.collector_key|default:"—" }}
+              </td>
+              <td class="py-3 font-mono text-xs">
+                {% for mapping in control.canonical_mappings.all %}
+                  <span class="chip-info">{{ mapping.canonical.code }}</span>
+                {% empty %}
+                  <span class="chip-medium">unmapped</span>
+                {% endfor %}
+              </td>
+              <td class="py-3 text-right">{{ control.scoring_rules.count }}</td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </section>
+  {% endfor %}
+</div>
+{% endblock %}

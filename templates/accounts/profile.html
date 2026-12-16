@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% block title %}Your profile · {{ PLATFORM_NAME }}{% endblock %}
+
+{% block content %}
+<div class="mx-auto max-w-2xl">
+  <h1 class="text-2xl font-semibold text-neutral-grey14">Your profile</h1>
+  <p class="mt-1 text-sm text-neutral-grey38">Email and role are set administratively and cannot be changed here.</p>
+  <form method="post" enctype="multipart/form-data" class="mt-6 card-pad space-y-5">
+    {% csrf_token %}
+    {% for field in form %}
+      <div>
+        <label class="label" for="{{ field.id_for_label }}">{{ field.label }}</label>
+        <div class="mt-1">{{ field }}</div>
+        {% if field.help_text %}<p class="hint">{{ field.help_text }}</p>{% endif %}
+        {% for error in field.errors %}
+          <p class="mt-1 text-xs text-status-danger">{{ error }}</p>
+        {% endfor %}
+      </div>
+    {% endfor %}
+    {% for error in form.non_field_errors %}
+      <p class="text-sm text-status-danger">{{ error }}</p>
+    {% endfor %}
+    <div class="flex gap-2 pt-2">
+      <button class="btn-primary">Save</button>
+      <a href="{% url 'analytics:dashboard' %}" class="btn-secondary">Cancel</a>
+    </div>
+  </form>
+</div>
+{% endblock %}

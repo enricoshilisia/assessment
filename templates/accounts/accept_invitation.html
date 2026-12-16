@@ -1,0 +1,73 @@
+{% extends "base_anon.html" %}
+{% comment %}
+Reached by an invitee who has no account yet, so the console shell would render
+nothing. Signed-out base.
+{% endcomment %}
+{% block title %}Invitation · {{ PLATFORM_NAME }}{% endblock %}
+
+{% block content %}
+<div class="w-full max-w-md card p-8 shadow-fluent-16">
+
+  <div class="flex items-center gap-3">
+    <svg width="28" height="28" viewBox="0 0 23 23" aria-hidden="true">
+      <rect x="1"  y="1"  width="10" height="10" fill="#f25022"/>
+      <rect x="12" y="1"  width="10" height="10" fill="#7fba00"/>
+      <rect x="1"  y="12" width="10" height="10" fill="#00a4ef"/>
+      <rect x="12" y="12" width="10" height="10" fill="#ffb900"/>
+    </svg>
+    <div>
+      <h1 class="text-lg font-semibold text-neutral-grey14">{{ PLATFORM_NAME }}</h1>
+      <p class="text-xs text-neutral-grey38">{{ PLATFORM_ORG }}</p>
+    </div>
+  </div>
+
+  {% if is_usable %}
+    <p class="mt-6 text-sm text-neutral-grey26">
+      {{ invitation.invited_by }} has invited
+      <strong class="text-neutral-grey14">{{ invitation.email }}</strong> to join as
+      <strong class="text-neutral-grey14">{{ invitation.get_role_display }}</strong>.
+    </p>
+
+    {% if sso_configured %}
+      <a href="{{ sso_url }}"
+         class="mt-5 flex w-full items-center justify-center gap-3 rounded border
+                border-neutral-grey82 bg-neutral-white px-4 py-3 text-sm font-semibold
+                text-neutral-grey14 transition-colors hover:bg-neutral-grey94">
+        <svg width="18" height="18" viewBox="0 0 23 23" aria-hidden="true">
+          <rect x="1"  y="1"  width="10" height="10" fill="#f25022"/>
+          <rect x="12" y="1"  width="10" height="10" fill="#7fba00"/>
+          <rect x="1"  y="12" width="10" height="10" fill="#00a4ef"/>
+          <rect x="12" y="12" width="10" height="10" fill="#ffb900"/>
+        </svg>
+        Sign in with Microsoft to accept
+      </a>
+      <p class="mt-4 text-xs text-neutral-grey56">
+        Sign in with <strong>{{ invitation.email }}</strong>. Your account is created on
+        first sign-in; there is no password to set. Signing in with a different address
+        will be refused.
+      </p>
+    {% else %}
+      <div class="mt-5 message-bar-warning">
+        Microsoft sign-in is not configured on this deployment yet, so this invitation
+        cannot be accepted. Contact your Platform Administrator.
+      </div>
+    {% endif %}
+
+  {% else %}
+    <h2 class="mt-6 text-base font-semibold text-neutral-grey14">
+      This invitation is not usable
+    </h2>
+    <p class="mt-2 text-sm text-neutral-grey38">
+      {% if invitation and invitation.accepted_at %}
+        It has already been accepted. Sign in normally.
+      {% elif invitation %}
+        It expired on {{ invitation.expires_at|date:"j F Y" }}.
+      {% else %}
+        The link is not recognised.
+      {% endif %}
+      Ask a Platform Administrator for a new one.
+    </p>
+    <a href="{% url 'accounts:login' %}" class="btn-secondary mt-5">Go to sign in</a>
+  {% endif %}
+</div>
+{% endblock %}

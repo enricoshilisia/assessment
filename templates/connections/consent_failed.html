@@ -1,0 +1,26 @@
+{% extends "base_anon.html" %}
+{% comment %}
+Reached by the customer's Global Administrator, who has no account here — so
+this extends the signed-out base rather than the console shell.
+{% endcomment %}
+{% block title %}Consent not recorded · {{ PLATFORM_NAME }}{% endblock %}
+
+{% block content %}
+<div class="w-full max-w-xl card p-8 shadow-fluent-16">
+  <div class="flex items-start gap-3">
+    <svg width="24" height="24" viewBox="0 0 16 16" fill="currentColor"
+         class="mt-0.5 shrink-0 text-status-danger" aria-hidden="true">
+      <path d="M8 1.5a6.5 6.5 0 100 13 6.5 6.5 0 000-13zM8 4a.5.5 0 01.5.5v4a.5.5 0 01-1 0v-4A.5.5 0 018 4zm0 7.6a.7.7 0 110-1.4.7.7 0 010 1.4z"/>
+    </svg>
+    <div>
+      <h1 class="text-xl font-semibold text-neutral-grey14">Consent was not recorded</h1>
+      <p class="mt-2 text-sm text-neutral-grey26">{{ reason }}</p>
+    </div>
+  </div>
+
+  <p class="mt-6 border-t border-neutral-grey90 pt-4 text-xs text-neutral-grey56">
+    Nothing has been changed on the CPS side. Please contact your consultant, who can
+    verify the tenant identifier and issue a fresh link.
+  </p>
+</div>
+{% endblock %}

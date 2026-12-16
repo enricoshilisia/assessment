@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% block title %}Latent findings{% endblock %}
+
+{% block content %}
+<h1 class="text-2xl font-semibold text-neutral-grey14">Latent findings</h1>
+<p class="mt-1 text-sm text-neutral-grey38">
+  Gaps observed from collected data but outside every assessed scope. These are
+  deliberately excluded from all report generation — they exist to surface work the
+  customer has not yet been assessed for.
+</p>
+
+<div class="mt-6 space-y-3">
+  {% for latent in latent_findings %}
+    <div class="card-pad">
+      <div class="flex flex-wrap items-center gap-2">
+        <span class="chip-{{ latent.severity }}">{{ latent.get_severity_display }}</span>
+        <span class="font-mono text-xs text-neutral-grey38">
+          {{ latent.canonical_control.code }}
+        </span>
+        <span class="text-xs text-neutral-grey56">
+          {{ latent.canonical_control.domain.code }}
+        </span>
+        <span class="text-xs text-neutral-grey56">· {{ latent.tenant.customer.name }}</span>
+      </div>
+      <p class="mt-2 text-sm text-neutral-grey26">{{ latent.observation }}</p>
+      {% if "dismiss_latent_finding" in can %}
+        <form method="post" action="{% url 'findings:dismiss_latent' latent.pk %}"
+              class="mt-3 flex items-end gap-2">
+          {% csrf_token %}
+          <input type="text" name="reason" required class="field grow"
+                 placeholder="Reason for dismissing (required)">
+          <button class="btn-secondary">Dismiss</button>
+        </form>
+      {% endif %}
+    </div>
+  {% empty %}
+    <div class="card-pad text-center text-neutral-grey38">
+      Nothing outstanding. Latent findings appear after a collection run produces
+      evidence for canonical controls no assessment covers.
+    </div>
+  {% endfor %}
+</div>
+{% endblock %}

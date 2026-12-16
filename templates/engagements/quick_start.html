@@ -1,0 +1,133 @@
+{% extends "base.html" %}
+{% block title %}Start an assessment · {{ PLATFORM_NAME }}{% endblock %}
+
+{% block breadcrumb %}
+  <span>/</span><span>Start an assessment</span>
+{% endblock %}
+
+{% block content %}
+<div class="mt-3">
+  <h1 class="page-title">Start an assessment</h1>
+  <p class="page-subtitle">
+    Customer, tenant, engagement and assessment in one step. Use the individual
+    pages when you need a second framework on an existing engagement, or a branch
+    with its own tenant.
+  </p>
+</div>
+
+{% if not published_count %}
+  <div class="message-bar-error mt-4">
+    <div>
+      <p class="font-semibold">No published framework</p>
+      <p class="mt-1">
+        An assessment pins a published framework version, so one must exist before
+        anything can be assessed. Import and publish content from
+        <code class="font-mono">frameworks/*.yaml</code>:
+      </p>
+      <pre class="code-block mt-2">manage.py seed_frameworks --publish</pre>
+    </div>
+  </div>
+{% endif %}
+
+<form method="post" class="mt-5 max-w-2xl" novalidate>
+  {% csrf_token %}
+
+  {% if form.non_field_errors %}
+    <div class="message-bar-error mb-4">
+      <div>{% for error in form.non_field_errors %}<p>{{ error }}</p>{% endfor %}</div>
+    </div>
+  {% endif %}
+
+  {# ---- 1. Customer ---- #}
+  <section class="card">
+    <h2 class="card-header">
+      <span class="mr-2 inline-flex h-5 w-5 items-center justify-center rounded-full
+                   bg-brand-80 text-xs text-white">1</span>
+      Customer
+    </h2>
+    <div class="space-y-5 p-5">
+      {% include "_partials/field.html" with field=form.existing_customer %}
+
+      <div class="flex items-center gap-3">
+        <span class="h-px flex-1 bg-neutral-grey88"></span>
+        <span class="text-xs font-semibold uppercase tracking-wide text-neutral-grey56">or new</span>
+        <span class="h-px flex-1 bg-neutral-grey88"></span>
+      </div>
+
+      {% include "_partials/field.html" with field=form.customer_name %}
+      <div class="grid gap-5 sm:grid-cols-2">
+        {% include "_partials/field.html" with field=form.country %}
+        {% include "_partials/field.html" with field=form.industry %}
+      </div>
+    </div>
+  </section>
+
+  {# ---- 2. Tenant ---- #}
+  <section class="card mt-4">
+    <h2 class="card-header">
+      <span class="mr-2 inline-flex h-5 w-5 items-center justify-center rounded-full
+                   bg-brand-80 text-xs text-white">2</span>
+      Microsoft tenant
+    </h2>
+    <div class="space-y-5 p-5">
+      <p class="text-xs text-neutral-grey38">
+        Either field identifies the tenant. Knowing which tenant to expect is what
+        lets the consent callback refuse consent granted from the wrong one.
+      </p>
+
+      <div>
+        {% include "_partials/field.html" with field=form.tenant_domain %}
+        <div hx-get="{% url 'connections:lookup_tenant' %}"
+             hx-trigger="keyup changed delay:600ms from:#id_tenant_domain"
+             hx-include="#id_tenant_domain"
+             hx-target="#tenant-lookup"
+             hx-swap="outerHTML"
+             hx-vals='{"field": "tenant_domain"}'>
+          {% include "connections/_tenant_lookup.html" with state="idle" %}
+        </div>
+      </div>
+
+      <div class="flex items-center gap-3">
+        <span class="h-px flex-1 bg-neutral-grey88"></span>
+        <span class="text-xs font-semibold uppercase tracking-wide text-neutral-grey56">or</span>
+        <span class="h-px flex-1 bg-neutral-grey88"></span>
+      </div>
+
+      {% include "_partials/field.html" with field=form.tenant_id %}
+    </div>
+  </section>
+
+  {# ---- 3. Assessment ---- #}
+  <section class="card mt-4">
+    <h2 class="card-header">
+      <span class="mr-2 inline-flex h-5 w-5 items-center justify-center rounded-full
+                   bg-brand-80 text-xs text-white">3</span>
+      Assessment
+    </h2>
+    <div class="space-y-5 p-5">
+      {% include "_partials/field.html" with field=form.framework %}
+      {% include "_partials/field.html" with field=form.title %}
+    </div>
+  </section>
+
+  <div class="mt-5 flex items-center gap-2">
+    <button type="submit" class="btn-primary" {% if not published_count %}disabled{% endif %}>
+      Create and continue
+    </button>
+    <a href="{% url 'analytics:dashboard' %}" class="btn-secondary">Cancel</a>
+  </div>
+</form>
+
+<aside class="mt-6 max-w-2xl card p-5">
+  <h2 class="text-sm font-semibold text-neutral-grey14">What happens next</h2>
+  <ol class="mt-3 space-y-2 text-sm text-neutral-grey38">
+    <li><strong class="text-neutral-grey26">1.</strong> Send the consent link to their
+      Global Administrator, from the engagement page.</li>
+    <li><strong class="text-neutral-grey26">2.</strong> They accept it and run two role
+      commands — both shown to them with copy buttons.</li>
+    <li><strong class="text-neutral-grey26">3.</strong> Run the pre-flight health check,
+      days before the session rather than on the day.</li>
+    <li><strong class="text-neutral-grey26">4.</strong> Run collection, then score.</li>
+  </ol>
+</aside>
+{% endblock %}

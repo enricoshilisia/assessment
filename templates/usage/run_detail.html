@@ -1,0 +1,159 @@
+{% extends "base.html" %}
+{% block title %}{{ run.tenant.customer.name }} — usage{% endblock %}
+
+{% block content %}
+<div class="flex items-start justify-between">
+  <div>
+    <h1 class="text-2xl font-semibold text-neutral-grey14">
+      {{ run.tenant.customer.name }} — licence position
+    </h1>
+    <p class="mt-1 text-sm text-neutral-grey38">
+      Collected {{ run.collected_at|date:"j F Y H:i" }} ·
+      {{ run.period }} activity window ·
+      dormancy threshold {{ summary.dormant_threshold_days }} days
+    </p>
+  </div>
+  <div class="flex gap-2">
+    <a href="{% url 'usage:workbook' run.pk %}" class="btn-secondary">Workbook</a>
+    <a href="{% url 'usage:report' run.pk %}" class="btn-secondary">Word</a>
+    <a href="{% url 'usage:report' run.pk %}?format=pdf" class="btn-primary">PDF</a>
+  </div>
+</div>
+
+{# Caveats before figures: a reader must know the per-user rows are #}
+{# unattributable before they read any of them. #}
+{% if run.names_concealed %}
+  <div class="mt-6 message-bar-error">
+    <div>
+      <p class="font-semibold">User names are concealed in this tenant</p>
+      <p class="mt-1">
+        Microsoft 365 is configured to replace user names in all usage reports. Totals
+        below remain valid, but per-user rows cannot be attributed to named staff.
+        Clear <em>Display concealed user, group, and site names in all reports</em> in the
+        Microsoft 365 admin centre (Settings → Org settings → Reports) and re-run.
+      </p>
+    </div>
+  </div>
+{% endif %}
+
+{% if not run.sign_in_data_available %}
+  <div class="mt-4 message-bar-warning">
+    <div>
+      <p class="font-semibold">Sign-in data unavailable</p>
+      <p class="mt-1">
+        Entra sign-in activity could not be read, so dormancy rests on workload activity
+        alone. A user who signs in but uses no Office workload may appear inactive.
+      </p>
+    </div>
+  </div>
+{% endif %}
+
+<div class="mt-6 grid grid-cols-2 gap-4 md:grid-cols-4">
+  <div class="card p-4">
+    <p class="text-2xl font-semibold text-neutral-grey14">{{ summary.licensed_users }}</p>
+    <p class="text-xs text-neutral-grey56">Licensed users</p>
+  </div>
+  <div class="card p-4">
+    <p class="text-2xl font-semibold text-neutral-grey14">{{ summary.active_users }}</p>
+    <p class="text-xs text-neutral-grey56">Active in window</p>
+  </div>
+  <div class="card p-4">
+    <p class="text-2xl font-semibold text-neutral-grey14">{{ summary.reclaimable }}</p>
+    <p class="text-xs text-neutral-grey56">Reclaimable seats</p>
+  </div>
+  <div class="card p-4">
+    <p class="text-2xl font-semibold text-neutral-grey14">
+      {% if summary.estimated_annual_saving %}
+        {{ summary.currency }} {{ summary.estimated_annual_saving|floatformat:0 }}
+      {% else %}
+        <span class="text-base text-neutral-grey56">Not priced</span>
+      {% endif %}
+    </p>
+    <p class="text-xs text-neutral-grey56">Estimated annual saving</p>
+  </div>
+</div>
+
+<h2 class="mt-8 text-lg font-semibold text-neutral-grey14">Licence position by product</h2>
+<div class="mt-3 overflow-hidden card">
+  <table class="table-base">
+    <thead class="table-head">
+      <tr>
+        <th class="px-4 py-3">Product</th><th class="px-4 py-3">Purchased</th>
+        <th class="px-4 py-3">Assigned</th><th class="px-4 py-3">Unassigned</th>
+        <th class="px-4 py-3">Active</th><th class="px-4 py-3">Reclaimable</th>
+        <th class="px-4 py-3 text-right">Annual saving</th>
+      </tr>
+    </thead>
+    <tbody class="divide-y divide-neutral-grey94">
+      {% for sku in skus %}
+        <tr>
+          <td class="px-4 py-3">
+            {{ sku.display_name }}
+            <span class="block text-xs text-neutral-grey56">{{ sku.sku_part_number }}</span>
+          </td>
+          <td class="px-4 py-3">{{ sku.purchased }}</td>
+          <td class="px-4 py-3">{{ sku.assigned }}</td>
+          <td class="px-4 py-3">{{ sku.unassigned }}</td>
+          <td class="px-4 py-3">{{ sku.active }}</td>
+          <td class="px-4 py-3">{{ sku.reclaimable }}</td>
+          <td class="px-4 py-3 text-right">
+            {% if sku.annual_saving %}
+              {{ sku.currency }} {{ sku.annual_saving|floatformat:0 }}
+            {% else %}
+              <span class="text-xs text-neutral-grey56">Not priced</span>
+            {% endif %}
+          </td>
+        </tr>
+      {% empty %}
+        <tr><td colspan="7" class="px-4 py-8 text-center text-neutral-grey38">
+          No licence data collected.
+        </td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+
+{% if summary.unpriced_skus %}
+  <p class="mt-2 text-xs text-neutral-grey56">
+    Not included in the saving: {{ summary.unpriced_skus|join:", " }}.
+    Unit prices are entered per SKU in the admin — Microsoft exposes no per-tenant pricing.
+  </p>
+{% endif %}
+
+<h2 class="mt-8 text-lg font-semibold text-neutral-grey14">Per-user activity</h2>
+<div class="mt-3 card p-4">
+  <input type="search" name="q" placeholder="Filter by user…"
+         class="field md:w-80"
+         hx-get="{% url 'usage:user_table' run.pk %}"
+         hx-trigger="keyup changed delay:300ms, search"
+         hx-target="#user-table" />
+</div>
+
+<div id="user-table" class="mt-3"
+     hx-get="{% url 'usage:user_table' run.pk %}" hx-trigger="load">
+  <p class="px-4 py-8 text-center text-neutral-grey38">Loading…</p>
+</div>
+
+{% if summary.coverage_notes %}
+  <h2 class="mt-8 text-lg font-semibold text-neutral-grey14">What was not assessed</h2>
+  <div class="mt-3 overflow-hidden card">
+    <table class="table-base">
+      <thead class="table-head">
+        <tr>
+          <th class="px-4 py-3">Collector</th><th class="px-4 py-3">Status</th>
+          <th class="px-4 py-3">What is missing</th>
+        </tr>
+      </thead>
+      <tbody class="divide-y divide-neutral-grey94">
+        {% for note in summary.coverage_notes %}
+          <tr>
+            <td class="px-4 py-3 font-mono text-xs">{{ note.collector }}</td>
+            <td class="px-4 py-3"><span class="chip-medium">{{ note.status }}</span></td>
+            <td class="px-4 py-3 text-sm text-neutral-grey38">{{ note.impact }}</td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+{% endif %}
+{% endblock %}

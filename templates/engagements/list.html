@@ -1,0 +1,60 @@
+{% extends "base.html" %}
+{% block title %}Projects · {{ PLATFORM_NAME }}{% endblock %}
+
+{% block breadcrumb %}
+  <span>/</span><span>Projects</span>
+{% endblock %}
+
+{% block content %}
+<div class="mt-3 flex flex-wrap items-start justify-between gap-4">
+  <div>
+    <h1 class="page-title">Projects</h1>
+    <p class="page-subtitle">
+      One project is one job for one customer — scope, connect, collect, assess,
+      licence position, report.
+    </p>
+  </div>
+  {% if "create_engagement" in can %}
+    <a href="{% url 'engagements:create' %}" class="btn-primary">New project</a>
+  {% endif %}
+</div>
+
+<div class="mt-5 flex flex-wrap items-center gap-2">
+  <input type="search" name="q" placeholder="Search projects, customers, references…"
+         value="{{ filters.q }}"
+         class="field w-full sm:w-96"
+         hx-get="{% url 'engagements:list' %}"
+         hx-trigger="keyup changed delay:300ms, search"
+         hx-target="#project-list"
+         hx-include="[name='status'], [name='mine']"
+         hx-indicator="#list-spinner">
+
+  <select name="status" class="field w-auto"
+          hx-get="{% url 'engagements:list' %}"
+          hx-trigger="change"
+          hx-target="#project-list"
+          hx-include="[name='q'], [name='mine']">
+    <option value="">Any status</option>
+    {% for value, label in statuses %}
+      <option value="{{ value }}" {% if filters.status == value %}selected{% endif %}>
+        {{ label }}
+      </option>
+    {% endfor %}
+  </select>
+
+  <label class="flex items-center gap-2 text-sm text-neutral-grey26">
+    <input type="checkbox" name="mine" value="1" {% if filters.mine %}checked{% endif %}
+           hx-get="{% url 'engagements:list' %}"
+           hx-trigger="change"
+           hx-target="#project-list"
+           hx-include="[name='q'], [name='status']">
+    Mine only
+  </label>
+
+  <span id="list-spinner" class="htmx-indicator text-xs text-neutral-grey56">Searching…</span>
+</div>
+
+<div id="project-list" class="mt-4">
+  {% include "engagements/_list_table.html" %}
+</div>
+{% endblock %}

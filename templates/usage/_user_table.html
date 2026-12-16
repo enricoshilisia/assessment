@@ -1,0 +1,62 @@
+{# HTMX partial: per-user activity, filtered. #}
+<div class="overflow-hidden card">
+  <table class="table-base">
+    <thead class="table-head">
+      <tr>
+        <th class="px-4 py-3">User</th><th class="px-4 py-3">Licences</th>
+        <th class="px-4 py-3">Last sign-in</th><th class="px-4 py-3">Days inactive</th>
+        <th class="px-4 py-3">Sent</th><th class="px-4 py-3">Teams</th>
+        <th class="px-4 py-3">Mailbox</th><th class="px-4 py-3">Status</th>
+      </tr>
+    </thead>
+    <tbody class="divide-y divide-neutral-grey94">
+      {% for user in users %}
+        <tr>
+          <td class="px-4 py-3">
+            {{ user.display_name|default:user.upn }}
+            <span class="block text-xs text-neutral-grey56">{{ user.upn }}</span>
+          </td>
+          <td class="px-4 py-3 text-xs">
+            {{ user.sku_names|join:", "|default:"—" }}
+            {% if user.group_assigned %}
+              <span class="block text-neutral-grey56">via group</span>
+            {% endif %}
+          </td>
+          <td class="px-4 py-3 text-xs">
+            {{ user.last_sign_in|date:"j M Y"|default:"Never" }}
+          </td>
+          <td class="px-4 py-3">
+            {# None is not zero: no signal at all must not read as "active today". #}
+            {% if user.days_inactive is None %}
+              <span class="text-xs text-neutral-grey56">No signal</span>
+            {% else %}
+              {{ user.days_inactive }}
+            {% endif %}
+          </td>
+          <td class="px-4 py-3">{{ user.email_send_count }}</td>
+          <td class="px-4 py-3">{{ user.teams_message_count }}</td>
+          <td class="px-4 py-3 text-xs">
+            {% if user.mailbox_usage_pct %}
+              {{ user.mailbox_usage_pct }}%
+            {% else %}
+              —
+            {% endif %}
+          </td>
+          <td class="px-4 py-3">
+            {% if user.block_reason %}
+              <span class="chip-info" title="{{ user.get_block_reason_display }}">Protected</span>
+            {% elif user.reclaim_category == "none" %}
+              <span class="chip-ok">Active</span>
+            {% else %}
+              <span class="chip-medium">{{ user.get_reclaim_category_display }}</span>
+            {% endif %}
+          </td>
+        </tr>
+      {% empty %}
+        <tr><td colspan="8" class="px-4 py-12 text-center text-neutral-grey38">
+          No users match this filter.
+        </td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>

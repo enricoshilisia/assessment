@@ -1,0 +1,10 @@
+{% comment %}
+Scores every assessment on the project from the tenant's latest evidence.
+Consultant overrides are kept, so re-scoring after a new collection is safe.
+{% endcomment %}
+{% if "run_collection" in can and can_edit %}
+  <form method="post" action="{% url 'engagements:score_now' project.pk %}" class="inline">
+    {% csrf_token %}
+    <button class="{{ button_class|default:'btn-primary' }}" type="submit">{{ label|default:"Score now" }}</button>
+  </form>
+{% endif %}

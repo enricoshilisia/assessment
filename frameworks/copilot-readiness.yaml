@@ -1,0 +1,616 @@
+# Microsoft 365 Copilot Readiness Assessment
+#
+# BUILD_PLAN §9 Phase 5 — the MVP framework. Content, not code: every threshold
+# here is a database edit, never a deployment (§2.2).
+#
+# Expressions read the collector payload directly. Nested keys are flattened, so
+# `coverage_pct` refers to entra.mfa_coverage's coverage_pct when that is the
+# control's collector. Rules evaluate in order and the FIRST MATCH WINS, so they
+# are written worst-case first.
+#
+# The framing throughout is Copilot-specific rather than generic security.
+# Copilot surfaces content according to each user's existing permissions, which
+# makes oversharing and unpublished labels a readiness problem, not merely a
+# hygiene one.
+
+framework:
+  slug: copilot-readiness
+  name: Microsoft 365 Copilot Readiness Assessment
+  version: "1.0"
+  scoring_model: weighted_percentage
+  description: >
+    Assesses whether a tenant is ready to deploy Microsoft 365 Copilot safely.
+    Copilot inherits each user's effective permissions and surfaces content
+    through them, so identity strength and information protection are readiness
+    gates rather than general good practice. Every control is answered from an
+    API reading of the tenant.
+
+pillars:
+  # ------------------------------------------------------------------
+  - code: IDENTITY
+    name: Identity and access readiness
+    description: >
+      Copilot acts as the signed-in user. An account that can be taken over is
+      an account whose entire accessible content estate can be summarised by an
+      attacker in one prompt.
+    weight: 1.5
+    order: 1
+    controls:
+      - code: ID-01
+        name: Multi-factor authentication coverage
+        intent: Users are protected by a second factor before Copilot inherits their access.
+        weight: 1.5
+        order: 1
+        evidence_source: collector
+        collector_key: entra.mfa_coverage
+        payload_path: coverage_pct
+        remediation: >
+          Enrol the remaining population through a Conditional Access policy
+          requiring MFA for all users, using a registration campaign to drive
+          enrolment ahead of enforcement.
+        reference_url: https://learn.microsoft.com/entra/identity/authentication/howto-mfa-getstarted
+        canonical_mappings:
+          - canonical: IAM-001
+            confidence: exact
+          - canonical: IAM-002
+            confidence: partial
+        scoring_rules:
+          - expression: coverage_pct < 50
+            score: 0
+            severity: critical
+            order: 1
+            finding_text: >
+              Only {coverage_pct}% of {total_users} users are registered for
+              multi-factor authentication. The majority of accounts can be
+              reached with a password alone.
+            recommendation: >
+              Treat this as a blocker for Copilot deployment. An attacker with
+              one password gains a natural-language interface to everything that
+              user can see.
+          - expression: coverage_pct < 80
+            score: 40
+            severity: high
+            order: 2
+            finding_text: >
+              {coverage_pct}% of users are registered for MFA, leaving a
+              substantial unprotected population.
+            recommendation: Close the gap before broad Copilot licensing.
+          - expression: coverage_pct < 95
+            score: 70
+            severity: medium
+            order: 3
+            finding_text: >
+              {coverage_pct}% MFA coverage. A small population remains
+              unenrolled.
+            recommendation: Complete enrolment and enforce through Conditional Access.
+          - expression: coverage_pct >= 95
+            score: 100
+            severity: info
+            order: 4
+            finding_text: MFA coverage is {coverage_pct}% across {total_users} users.
+
+      - code: ID-02
+        name: Administrators registered for MFA
+        intent: Privileged accounts, which can reach the most content, are protected.
+        weight: 2.0
+        order: 2
+        evidence_source: collector
+        collector_key: entra.mfa_coverage
+        payload_path: admins_without_mfa
+        remediation: >
+          Register every privileged account for a phishing-resistant method and
+          require MFA for all administrative roles without exclusion.
+        canonical_mappings:
+          - canonical: IAM-004
+            confidence: exact
+        scoring_rules:
+          - expression: admins_without_mfa > 0
+            score: 0
+            severity: critical
+            order: 1
+            finding_text: >
+              {admins_without_mfa} of {admin_count} privileged accounts are not
+              registered for multi-factor authentication.
+            recommendation: >
+              Remediate before any Copilot rollout. A compromised administrator
+              is not one user's content but the tenant's.
+          - expression: admins_without_mfa == 0
+            score: 100
+            severity: info
+            order: 2
+            finding_text: All {admin_count} privileged accounts are registered for MFA.
+
+      - code: ID-03
+        name: Conditional Access enforced
+        intent: Access policy is applied, not merely authored.
+        weight: 1.2
+        order: 3
+        evidence_source: collector
+        collector_key: entra.conditional_access
+        payload_path: enabled_count
+        remediation: >
+          Move report-only policies into enforcement after reviewing their
+          impact in the What If tool and the sign-in logs.
+        canonical_mappings:
+          - canonical: IAM-003
+            confidence: exact
+        scoring_rules:
+          - expression: policy_count == 0
+            score: 0
+            severity: critical
+            order: 1
+            finding_text: No Conditional Access policies exist in this tenant.
+            recommendation: >
+              Establish a baseline: require MFA for all users, block legacy
+              authentication, and require compliant devices for privileged roles.
+          - expression: enabled_count == 0
+            score: 20
+            severity: high
+            order: 2
+            finding_text: >
+              All {policy_count} Conditional Access policies are report-only.
+              Nothing is enforced.
+            recommendation: Enforcement is what makes these policies protective.
+          - expression: not requires_mfa_all_users
+            score: 60
+            severity: medium
+            order: 3
+            finding_text: >
+              {enabled_count} policies are enforced, but none requires MFA
+              across all users and all applications.
+            recommendation: Add a baseline all-users, all-apps MFA policy with documented exclusions.
+          - expression: requires_mfa_all_users
+            score: 100
+            severity: info
+            order: 4
+            finding_text: MFA is required across all users and applications by {enabled_count} enforced policies.
+
+      - code: ID-04
+        name: Legacy authentication blocked
+        intent: Protocols that cannot present a second factor are refused.
+        weight: 1.3
+        order: 4
+        evidence_source: collector
+        collector_key: entra.conditional_access
+        payload_path: blocks_legacy_auth
+        remediation: Block legacy authentication in Conditional Access for all users.
+        canonical_mappings:
+          - canonical: IAM-010
+            confidence: exact
+        scoring_rules:
+          - expression: policy_count > 0 and not blocks_legacy_auth
+            score: 25
+            severity: high
+            order: 1
+            finding_text: >
+              No enforced policy blocks legacy authentication. Legacy protocols
+              bypass MFA entirely, whatever the coverage figure reports.
+            recommendation: >
+              This undermines ID-01 completely — a tenant can show high MFA
+              coverage and still be reachable with a password over IMAP or POP.
+          - expression: blocks_legacy_auth
+            score: 100
+            severity: info
+            order: 2
+            finding_text: Legacy authentication is blocked by Conditional Access.
+
+      - code: ID-05
+        name: Phishing-resistant methods available
+        intent: The tenant permits authentication that survives a real attacker.
+        weight: 0.8
+        order: 5
+        evidence_source: collector
+        collector_key: entra.auth_methods_policy
+        payload_path: has_phishing_resistant_option
+        remediation: >
+          Enable FIDO2 security keys, Windows Hello for Business or certificate
+          based authentication, and target privileged roles first.
+        canonical_mappings:
+          - canonical: IAM-007
+            confidence: exact
+        scoring_rules:
+          - expression: not has_phishing_resistant_option
+            score: 40
+            severity: medium
+            order: 1
+            finding_text: >
+              No phishing-resistant authentication method is enabled. Of
+              {method_count} available methods, {enabled_count} are enabled and
+              {weak_methods_enabled} are interceptable.
+            recommendation: >
+              Coverage measures who enrolled; this measures what they are
+              allowed to enrol in. SMS and voice do not survive an
+              adversary-in-the-middle attack.
+          - expression: has_phishing_resistant_option
+            score: 100
+            severity: info
+            order: 2
+            finding_text: Phishing-resistant authentication is available in this tenant.
+
+      - code: ID-06
+        name: Privileged role population
+        intent: The number of standing administrators is proportionate.
+        weight: 0.8
+        order: 6
+        evidence_source: collector
+        collector_key: graph.directory_roles
+        payload_path: global_admin_count
+        remediation: >
+          Reduce to between two and five Global Administrators, move the rest to
+          least-privilege roles, and hold the remainder as eligible rather than
+          permanent assignments.
+        canonical_mappings:
+          - canonical: IAM-005
+            confidence: partial
+        scoring_rules:
+          - expression: global_admin_count > 8
+            score: 30
+            severity: high
+            order: 1
+            finding_text: >
+              {global_admin_count} accounts hold Global Administrator, well
+              above the commonly recommended maximum of five.
+            recommendation: Every one is a full-tenant compromise if taken over.
+          - expression: global_admin_count > 5
+            score: 65
+            severity: medium
+            order: 2
+            finding_text: "{global_admin_count} accounts hold Global Administrator."
+            recommendation: Review against least privilege.
+          - expression: global_admin_count < 2
+            score: 60
+            severity: medium
+            order: 3
+            finding_text: >
+              Only {global_admin_count} account holds Global Administrator,
+              which risks lockout with no route to recovery.
+            recommendation: Maintain at least two, including a break-glass account excluded from Conditional Access.
+          - expression: global_admin_count >= 2 and global_admin_count <= 5
+            score: 100
+            severity: info
+            order: 4
+            finding_text: "{global_admin_count} Global Administrators, within the recommended range."
+
+      - code: ID-07
+        name: Default user permissions
+        intent: An ordinary user cannot grant third-party applications access to content.
+        weight: 1.0
+        order: 7
+        evidence_source: collector
+        collector_key: entra.authorization_policy
+        payload_path: user_consent_allowed
+        remediation: >
+          Restrict user consent to applications from verified publishers with
+          low-impact permissions, and enable the admin consent request workflow
+          so users retain a governed route.
+        canonical_mappings:
+          - canonical: IAM-014
+            confidence: exact
+          - canonical: IAM-009
+            confidence: partial
+        scoring_rules:
+          - expression: user_consent_allowed and allowed_to_create_tenants
+            score: 20
+            severity: high
+            order: 1
+            finding_text: >
+              Any user may consent to third-party applications reading their
+              mail and files, and may create new tenants.
+            recommendation: >
+              Copilot increases the value of this exposure: an application with
+              Files.Read.All reaches the same content Copilot does.
+          - expression: user_consent_allowed
+            score: 50
+            severity: medium
+            order: 2
+            finding_text: Any user may consent to third-party applications accessing their content.
+            recommendation: Restrict to verified publishers and enable the consent request workflow.
+          - expression: not user_consent_allowed
+            score: 100
+            severity: info
+            order: 3
+            finding_text: User consent to third-party applications is restricted.
+
+  # ------------------------------------------------------------------
+  - code: PROTECT
+    name: Information protection readiness
+    description: >
+      The pillar that decides whether Copilot is safe to switch on. Copilot
+      surfaces content through the user's existing permissions, so unlabelled,
+      unprotected and overshared content becomes discoverable by natural
+      language rather than by knowing where to look.
+    weight: 2.0
+    order: 2
+    controls:
+      - code: PR-01
+        name: Sensitivity labels exist
+        intent: A classification scheme is defined.
+        weight: 1.0
+        order: 1
+        evidence_source: collector
+        collector_key: purview.sensitivity_labels
+        payload_path: count
+        remediation: >
+          Define a label taxonomy proportionate to the organisation — typically
+          three to five top-level labels — before Copilot deployment.
+        canonical_mappings:
+          - canonical: DATA-030
+            confidence: exact
+        scoring_rules:
+          - expression: count == 0
+            score: 0
+            severity: high
+            order: 1
+            finding_text: No sensitivity labels are defined in this tenant.
+            recommendation: >
+              Without classification there is no mechanism to keep Copilot away
+              from the organisation's most sensitive content.
+          - expression: count > 0
+            score: 100
+            severity: info
+            order: 2
+            finding_text: >
+              {count} sensitivity labels are defined, {with_encryption} of which
+              apply encryption.
+
+      - code: PR-02
+        name: Labels published to users
+        intent: Labels reach the people who must apply them.
+        weight: 1.5
+        order: 2
+        evidence_source: collector
+        collector_key: purview.label_policies
+        payload_path: count
+        remediation: >
+          Publish the label set to all users through a label policy, with a
+          default label and a justification requirement for downgrades.
+        canonical_mappings:
+          - canonical: DATA-031
+            confidence: exact
+        scoring_rules:
+          - expression: labels_authored_never_published
+            score: 0
+            severity: high
+            order: 1
+            finding_text: >
+              {label_count} sensitivity labels exist but no policy publishes
+              them, so no user can apply any of them.
+            recommendation: >
+              The label inventory looks healthy and reaches nobody. Publishing
+              is the step that makes classification real.
+          - expression: count == 0
+            score: 20
+            severity: high
+            order: 2
+            finding_text: No label policies are published.
+            recommendation: Publish the label set to users.
+          - expression: count > 0
+            score: 100
+            severity: info
+            order: 3
+            finding_text: "{count} label policies publish labels to users."
+
+      - code: PR-03
+        name: Data loss prevention enforced
+        intent: DLP blocks rather than merely observes.
+        weight: 1.3
+        order: 3
+        evidence_source: collector
+        collector_key: purview.dlp_rules
+        payload_path: blocking_count
+        remediation: >
+          Move rules out of notify-only once their false-positive rate is
+          understood, starting with the highest-confidence sensitive types.
+        canonical_mappings:
+          - canonical: DATA-032
+            confidence: exact
+        scoring_rules:
+          - expression: active_count == 0
+            score: 0
+            severity: high
+            order: 1
+            finding_text: No active data loss prevention rules exist.
+            recommendation: Establish DLP covering the sensitive information types relevant to the sector.
+          - expression: blocking_count == 0
+            score: 35
+            severity: high
+            order: 2
+            finding_text: >
+              {active_count} DLP rules are active but none blocks. All
+              {notify_only_count} are notify-only, so nothing is prevented.
+            recommendation: >
+              A DLP estate that only notifies records exfiltration rather than
+              stopping it.
+          - expression: pct(blocking_count, active_count) < 50
+            score: 70
+            severity: medium
+            order: 3
+            finding_text: >
+              {blocking_count} of {active_count} DLP rules block; the remainder
+              only notify.
+            recommendation: Review whether the notify-only rules should enforce.
+          - expression: blocking_count > 0
+            score: 100
+            severity: info
+            order: 4
+            finding_text: "{blocking_count} of {active_count} DLP rules enforce blocking."
+
+      - code: PR-04
+        name: Retention governance
+        intent: Content has a defined lifecycle.
+        weight: 0.8
+        order: 4
+        evidence_source: collector
+        collector_key: purview.retention
+        payload_path: count
+        remediation: >
+          Apply retention policies to Exchange, SharePoint, OneDrive and Teams
+          so that content Copilot can surface is content the organisation still
+          intends to hold.
+        canonical_mappings:
+          - canonical: DATA-033
+            confidence: exact
+          - canonical: OPS-021
+            confidence: partial
+        scoring_rules:
+          - expression: count == 0
+            score: 30
+            severity: medium
+            order: 1
+            finding_text: No retention policies are configured.
+            recommendation: >
+              Copilot surfaces stale content as readily as current content.
+              Disposal is a readiness control, not only a compliance one.
+          - expression: count > 0
+            score: 100
+            severity: info
+            order: 2
+            finding_text: "{count} retention policies are configured, {enabled_count} enabled."
+
+  # ------------------------------------------------------------------
+  - code: GOVERN
+    name: Governance and forensic readiness
+    description: >
+      Whether Copilot use can be monitored, investigated and evidenced after the
+      fact.
+    weight: 1.0
+    order: 3
+    controls:
+      - code: GV-01
+        name: Unified audit logging enabled
+        intent: Activity is recorded before it needs to be investigated.
+        weight: 1.5
+        order: 1
+        evidence_source: collector
+        collector_key: purview.audit_retention
+        payload_path: unified_audit_enabled
+        remediation: >
+          Enable unified audit logging immediately and set a retention policy
+          matching the organisation's investigation window.
+        canonical_mappings:
+          - canonical: OPS-022
+            confidence: exact
+        scoring_rules:
+          - expression: not unified_audit_enabled
+            score: 0
+            severity: critical
+            order: 1
+            finding_text: Unified audit logging is disabled in this tenant.
+            recommendation: >
+              Nothing that has already happened can be investigated, and turning
+              it on now does not recover the past. Copilot interactions are
+              auditable events; without this they leave no record at all.
+          - expression: unified_audit_enabled
+            score: 100
+            severity: info
+            order: 2
+            finding_text: Unified audit logging is enabled.
+
+      - code: GV-02
+        name: Guest access hygiene
+        intent: External identities with access to content are current and intentional.
+        weight: 0.8
+        order: 2
+        evidence_source: collector
+        collector_key: entra.guest_accounts
+        payload_path: guest_count
+        remediation: >
+          Run an access review over guest accounts and remove those that have
+          never signed in.
+        canonical_mappings:
+          - canonical: IAM-012
+            confidence: exact
+        scoring_rules:
+          - expression: guest_count > 0 and pct(never_signed_in, guest_count) > 50
+            score: 50
+            severity: medium
+            order: 1
+            finding_text: >
+              {never_signed_in} of {guest_count} guest accounts have never
+              signed in, across {distinct_origin_domains} external domains.
+            recommendation: >
+              Dormant guests retain whatever sharing they were granted, and
+              Copilot makes that content easier to find.
+          - expression: guest_count >= 0
+            score: 100
+            severity: info
+            order: 2
+            finding_text: "{guest_count} guest accounts, {never_signed_in} of which have never signed in."
+
+  # ------------------------------------------------------------------
+  - code: LICENCE
+    name: Licensing and entitlement
+    description: Whether purchased Copilot capability actually reaches users.
+    weight: 0.7
+    order: 4
+    controls:
+      - code: LC-01
+        name: Copilot seats assigned
+        intent: Purchased entitlement is deployed rather than shelved.
+        weight: 1.0
+        order: 1
+        evidence_source: collector
+        collector_key: graph.subscribed_skus
+        payload_path: copilot_seats_consumed
+        remediation: >
+          Assign the remaining seats, or reduce the subscription at renewal to
+          match actual deployment.
+        canonical_mappings:
+          - canonical: OPS-030
+            confidence: partial
+        scoring_rules:
+          - expression: has_copilot and copilot_seats_consumed == 0
+            score: 0
+            severity: high
+            order: 1
+            finding_text: >
+              {copilot_seats_purchased} Copilot seats are purchased and none is
+              assigned.
+            recommendation: Entitlement that reaches nobody delivers nothing and is billing monthly.
+          - expression: has_copilot and pct(copilot_seats_consumed, copilot_seats_purchased) < 70
+            score: 60
+            severity: medium
+            order: 2
+            finding_text: >
+              {copilot_seats_consumed} of {copilot_seats_purchased} Copilot
+              seats are assigned.
+            recommendation: Assign the remainder or adjust at renewal.
+          - expression: has_copilot
+            score: 100
+            severity: info
+            order: 3
+            finding_text: "{copilot_seats_consumed} of {copilot_seats_purchased} Copilot seats assigned."
+          - expression: not has_copilot
+            score: 100
+            severity: info
+            order: 4
+            finding_text: >
+              No Copilot licences are present in this tenant. This assessment
+              measures readiness ahead of purchase.
+
+      - code: LC-02
+        name: Overall licence utilisation
+        intent: The estate is not paying for unassigned capability.
+        weight: 0.5
+        order: 2
+        evidence_source: collector
+        collector_key: graph.subscribed_skus
+        payload_path: utilisation_pct
+        remediation: Reconcile assigned against purchased licences at the next true-up.
+        canonical_mappings:
+          - canonical: OPS-030
+            confidence: partial
+        scoring_rules:
+          - expression: total_enabled > 0 and pct(total_unassigned, total_enabled) > 30
+            score: 60
+            severity: low
+            order: 1
+            finding_text: >
+              {total_unassigned} of {total_enabled} licences are unassigned
+              across {sku_count} SKUs.
+            recommendation: Worth quantifying before a Copilot purchase adds to it.
+          - expression: total_enabled > 0
+            score: 100
+            severity: info
+            order: 2
+            finding_text: "Licence utilisation is {utilisation_pct}%."

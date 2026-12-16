@@ -1,0 +1,55 @@
+{% extends "base.html" %}
+{% block title %}Usage and licensing{% endblock %}
+
+{% block content %}
+<h1 class="text-2xl font-semibold text-neutral-grey14">Usage and licensing</h1>
+<p class="mt-1 text-sm text-neutral-grey38">
+  Microsoft 365 licence position and per-user activity, read from the tenant APIs.
+</p>
+
+<div class="mt-6 overflow-hidden card">
+  <table class="table-base">
+    <thead class="table-head">
+      <tr>
+        <th class="px-4 py-3">Run</th><th class="px-4 py-3">Customer</th>
+        <th class="px-4 py-3">Licensed</th><th class="px-4 py-3">Active</th>
+        <th class="px-4 py-3">Utilisation</th><th class="px-4 py-3">Reclaimable</th>
+        <th class="px-4 py-3 text-right">Collected</th>
+      </tr>
+    </thead>
+    <tbody class="divide-y divide-neutral-grey94">
+      {% for run in runs %}
+        <tr>
+          <td class="px-4 py-3">
+            <a href="{% url 'usage:run_detail' run.pk %}"
+               class="text-brand-70 hover:underline">#{{ run.pk }}</a>
+          </td>
+          <td class="px-4 py-3">
+            {{ run.tenant.customer.name }}
+            {% if run.names_concealed %}
+              <span class="chip-medium ml-1" title="Usage reports conceal user names">Anonymised</span>
+            {% endif %}
+          </td>
+          <td class="px-4 py-3">{{ run.licensed_users }}</td>
+          <td class="px-4 py-3">{{ run.active_users }}</td>
+          <td class="px-4 py-3">{{ run.utilisation_pct }}%</td>
+          <td class="px-4 py-3">
+            {% if run.reclaimable_seats %}
+              <span class="chip-medium">{{ run.reclaimable_seats }}</span>
+            {% else %}
+              <span class="chip-ok">0</span>
+            {% endif %}
+          </td>
+          <td class="px-4 py-3 text-right text-xs text-neutral-grey56">
+            {{ run.collected_at|date:"j M Y H:i" }}
+          </td>
+        </tr>
+      {% empty %}
+        <tr><td colspan="7" class="px-4 py-12 text-center text-neutral-grey38">
+          No usage runs yet. Run a collection with the usage collectors enabled.
+        </td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}

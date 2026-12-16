@@ -1,0 +1,98 @@
+{% extends "base.html" %}
+{% block title %}Add tenant · {{ customer.name }}{% endblock %}
+
+{% block breadcrumb %}
+  <span>/</span>
+  <a href="{% url 'customers:list' %}" class="breadcrumb-link">Customers</a>
+  <span>/</span>
+  <a href="{% url 'customers:detail' customer.slug %}"
+     class="breadcrumb-link">{{ customer.name }}</a>
+  <span>/</span><span>Add tenant</span>
+{% endblock %}
+
+{% block content %}
+<div class="mt-3">
+  <h1 class="page-title">Add a Microsoft tenant</h1>
+  <p class="page-subtitle">
+    for {{ customer.name }}
+  </p>
+</div>
+
+<form method="post" class="mt-5 max-w-2xl" novalidate>
+  {% csrf_token %}
+
+  {% if form.non_field_errors %}
+    <div class="message-bar-error mb-4">
+      <div>{% for error in form.non_field_errors %}<p>{{ error }}</p>{% endfor %}</div>
+    </div>
+  {% endif %}
+
+  <section class="card">
+    <h2 class="card-header">Tenant</h2>
+    <div class="space-y-5 p-5">
+      {% include "_partials/field.html" with field=form.label %}
+
+      <div class="rounded border border-neutral-grey88 bg-neutral-grey96 p-4">
+        <p class="text-sm font-semibold text-neutral-grey14">
+          Identify the tenant
+        </p>
+        <p class="mt-1 text-xs text-neutral-grey38">
+          Either field is enough. Give the domain and the directory ID is looked up;
+          give the directory ID and it is checked against Entra directly. Supply both
+          and they are cross-checked.
+        </p>
+
+        <div class="mt-4">
+          {% include "_partials/field.html" with field=form.primary_domain %}
+          <div hx-get="{% url 'connections:lookup_tenant' %}"
+               hx-trigger="keyup changed delay:600ms from:#id_primary_domain"
+               hx-include="#id_primary_domain"
+               hx-target="#tenant-lookup"
+               hx-swap="outerHTML">
+            {% include "connections/_tenant_lookup.html" with state="idle" %}
+          </div>
+        </div>
+
+        <div class="my-4 flex items-center gap-3">
+          <span class="h-px flex-1 bg-neutral-grey88"></span>
+          <span class="text-xs font-semibold uppercase tracking-wide text-neutral-grey56">
+            or
+          </span>
+          <span class="h-px flex-1 bg-neutral-grey88"></span>
+        </div>
+
+        {% include "_partials/field.html" with field=form.tenant_id %}
+        <p class="hint">
+          Use this where the customer has no custom domain — an
+          <code class="font-mono">.onmicrosoft.com</code> tenant is the usual case.
+        </p>
+      </div>
+
+      {% include "_partials/field.html" with field=form.is_default %}
+    </div>
+  </section>
+
+  <div class="mt-5 flex items-center gap-2">
+    <button type="submit" class="btn-primary">Add tenant</button>
+    <a href="{% url 'customers:detail' customer.slug %}" class="btn-secondary">Cancel</a>
+  </div>
+</form>
+
+<aside class="mt-6 max-w-2xl card p-5">
+  <h2 class="text-sm font-semibold text-neutral-grey14">
+    Why the platform records this at all
+  </h2>
+  <p class="mt-2 text-xs text-neutral-grey38">
+    The consent link is the easy part. The risk is the callback: an administrator
+    signed in to a different tenant — a personal one, or another client's — can grant
+    consent perfectly successfully, and without something to check it against, that
+    consent gets recorded here against this customer. Collection then succeeds and
+    produces a complete, confident report about the wrong organisation, with no error
+    to warn anyone.
+  </p>
+  <p class="mt-2 text-xs text-neutral-grey38">
+    Knowing which tenant to expect is what lets the callback refuse. You do not have
+    to chase a GUID for it — the domain is enough.
+  </p>
+</aside>
+{% endblock %}

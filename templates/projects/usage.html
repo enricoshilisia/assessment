@@ -1,0 +1,219 @@
+{% extends "projects/base.html" %}
+
+{% block tab %}
+{% if not usage_run %}
+  <div class="card-pad text-center">
+    <p class="font-semibold text-neutral-grey14">No licence data collected</p>
+    <p class="mx-auto mt-1 max-w-lg text-sm text-neutral-grey38">
+      The licence position shows what the customer owns, who holds it and who
+      actually uses it — the three numbers a renewal turns on. It needs the
+      <span class="font-mono text-xs">Reports.Read.All</span> permission, which is a
+      separate consent scope from the directory read permissions.
+    </p>
+    <p class="mt-3 text-xs text-neutral-grey56">
+      Grant it in the customer tenant, then run collection again.
+    </p>
+  </div>
+{% else %}
+
+<div class="command-bar">
+  <a href="{% url 'usage:workbook' usage_run.pk %}" class="command-btn-primary">
+    <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+      <path d="M8 1a.5.5 0 01.5.5v7.8l2.15-2.15a.5.5 0 01.7.7l-3 3a.5.5 0 01-.7 0l-3-3a.5.5 0 11.7-.7L7.5 9.3V1.5A.5.5 0 018 1zM2.5 11a.5.5 0 01.5.5v1.5h10v-1.5a.5.5 0 011 0V13a1 1 0 01-1 1H3a1 1 0 01-1-1v-1.5a.5.5 0 01.5-.5z"/>
+    </svg>
+    Workbook
+  </a>
+  <a href="{% url 'usage:report' usage_run.pk %}" class="command-btn">Word</a>
+  <a href="{% url 'usage:report' usage_run.pk %}?format=pdf" class="command-btn">PDF</a>
+  <a href="{% url 'usage:run_detail' usage_run.pk %}" class="command-btn ml-auto">
+    Full detail
+  </a>
+</div>
+
+{# Caveats before figures: they change how the numbers should be read. #}
+{% if usage_run.names_concealed %}
+  <div class="message-bar-error mt-4">
+    <div>
+      <p class="font-semibold">User names are concealed in this tenant</p>
+      <p class="mt-1">
+        Totals below are valid, but per-user rows cannot be attributed to named staff.
+        Clear <em>Display concealed user, group, and site names in all reports</em> in the
+        Microsoft 365 admin centre and re-run collection.
+      </p>
+    </div>
+  </div>
+{% endif %}
+
+{% if not usage_run.sign_in_data_available %}
+  <div class="message-bar-warning mt-4">
+    <div>
+      <p class="font-semibold">Sign-in data unavailable</p>
+      <p class="mt-1">
+        Dormancy rests on workload activity alone. A user who signs in but uses no
+        Office workload may appear inactive.
+      </p>
+    </div>
+  </div>
+{% endif %}
+
+<div class="mt-5 grid grid-cols-2 gap-4 md:grid-cols-4">
+  <div class="stat-tile">
+    <span class="stat-value">{{ summary.licensed_users }}</span>
+    <span class="stat-label">Licensed users</span>
+  </div>
+  <div class="stat-tile">
+    <span class="stat-value">{{ summary.active_users }}</span>
+    <span class="stat-label">Active · {{ summary.utilisation_pct }}% utilisation</span>
+  </div>
+  <div class="stat-tile">
+    <span class="stat-value {% if summary.reclaimable %}text-status-warning{% endif %}">
+      {{ summary.reclaimable }}
+    </span>
+    <span class="stat-label">Reclaimable seats</span>
+  </div>
+  <div class="stat-tile">
+    <span class="stat-value {% if summary.estimated_annual_saving %}text-status-success{% endif %}">
+      {% if summary.estimated_annual_saving %}
+        {{ summary.currency }} {{ summary.estimated_annual_saving|floatformat:0 }}
+      {% else %}
+        <span class="text-base text-neutral-grey56">Not priced</span>
+      {% endif %}
+    </span>
+    <span class="stat-label">Estimated annual saving</span>
+  </div>
+</div>
+
+<section class="card mt-5 overflow-hidden">
+  <div class="card-header">Licence position by product</div>
+  <div class="overflow-x-auto">
+    <table class="table-base">
+      <thead class="table-head">
+        <tr>
+          <th class="table-cell">Product</th>
+          <th class="table-cell text-right">Purchased</th>
+          <th class="table-cell text-right">Assigned</th>
+          <th class="table-cell text-right">Unassigned</th>
+          <th class="table-cell text-right">Active</th>
+          <th class="table-cell text-right">Reclaimable</th>
+          <th class="table-cell text-right">Annual saving</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for sku in skus %}
+          <tr class="table-row">
+            <td class="table-cell">
+              <div class="text-neutral-grey14">{{ sku.display_name }}</div>
+              <div class="font-mono text-xs text-neutral-grey56">{{ sku.sku_part_number }}</div>
+            </td>
+            <td class="table-cell text-right tabular-nums">{{ sku.purchased }}</td>
+            <td class="table-cell text-right tabular-nums">{{ sku.assigned }}</td>
+            <td class="table-cell text-right tabular-nums">{{ sku.unassigned }}</td>
+            <td class="table-cell text-right tabular-nums">{{ sku.active }}</td>
+            <td class="table-cell text-right tabular-nums">{{ sku.reclaimable }}</td>
+            <td class="table-cell text-right tabular-nums">
+              {% if sku.annual_saving %}
+                {{ sku.currency }} {{ sku.annual_saving|floatformat:0 }}
+              {% else %}
+                <span class="text-xs text-neutral-grey56">Not priced</span>
+              {% endif %}
+            </td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% if summary.unpriced_skus %}
+    <div class="border-t border-neutral-grey92 px-5 py-2.5 text-xs text-neutral-grey56">
+      Not included in the saving: {{ summary.unpriced_skus|join:", " }}. Microsoft
+      exposes no per-tenant pricing — enter unit prices in the admin.
+    </div>
+  {% endif %}
+</section>
+
+<div class="mt-5 grid gap-5 lg:grid-cols-2">
+  <section class="card overflow-hidden">
+    <div class="card-header">Reclaim candidates</div>
+    <table class="table-base">
+      <thead class="table-head">
+        <tr>
+          <th class="table-cell">User</th>
+          <th class="table-cell">Reason</th>
+          <th class="table-cell text-right">Days idle</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for user in candidates %}
+          <tr class="table-row">
+            <td class="table-cell">
+              <div class="text-neutral-grey14">{{ user.display_name|default:user.upn }}</div>
+              <div class="text-xs text-neutral-grey56">{{ user.upn }}</div>
+            </td>
+            <td class="table-cell text-xs">{{ user.get_reclaim_category_display }}</td>
+            <td class="table-cell text-right tabular-nums">
+              {% if user.days_inactive is None %}
+                <span class="text-xs text-neutral-grey56">No signal</span>
+              {% else %}{{ user.days_inactive }}{% endif %}
+            </td>
+          </tr>
+        {% empty %}
+          <tr><td colspan="3" class="table-empty">No reclaimable seats found.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </section>
+
+  {% comment %}
+  Shown deliberately: a customer who sees 40 dormant seats and a recommendation
+  to reclaim 28 will ask about the other 12, and the answer has to be visible.
+  {% endcomment %}
+  <section class="card overflow-hidden">
+    <div class="card-header">Dormant but protected</div>
+    <table class="table-base">
+      <thead class="table-head">
+        <tr>
+          <th class="table-cell">User</th>
+          <th class="table-cell">Excluded because</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for user in blocked %}
+          <tr class="table-row">
+            <td class="table-cell">
+              <div class="text-neutral-grey14">{{ user.display_name|default:user.upn }}</div>
+              <div class="text-xs text-neutral-grey56">{{ user.upn }}</div>
+            </td>
+            <td class="table-cell text-xs">{{ user.get_block_reason_display }}</td>
+          </tr>
+        {% empty %}
+          <tr><td colspan="2" class="table-empty">Nothing excluded.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </section>
+</div>
+
+{% if summary.coverage_notes %}
+  <section class="card mt-5 overflow-hidden">
+    <div class="card-header">What was not assessed</div>
+    <table class="table-base">
+      <thead class="table-head">
+        <tr>
+          <th class="table-cell">Collector</th>
+          <th class="table-cell">Status</th>
+          <th class="table-cell">What is missing</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for note in summary.coverage_notes %}
+          <tr class="table-row">
+            <td class="table-cell font-mono text-xs">{{ note.collector }}</td>
+            <td class="table-cell"><span class="chip-medium">{{ note.status }}</span></td>
+            <td class="table-cell text-xs text-neutral-grey38">{{ note.impact }}</td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </section>
+{% endif %}
+{% endif %}
+{% endblock %}

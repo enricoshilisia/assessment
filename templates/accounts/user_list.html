@@ -1,0 +1,86 @@
+{% extends "base.html" %}
+{% block title %}Users{% endblock %}
+
+{% block content %}
+<h1 class="text-2xl font-semibold text-neutral-grey14">Users</h1>
+
+<section class="mt-6 card-pad">
+  <h2 class="font-semibold text-neutral-grey14">Invite a colleague</h2>
+  <p class="hint">
+    They are provisioned with the role you choose when they first sign in with Microsoft.
+    There is no password to set.
+  </p>
+  <form method="post" action="{% url 'accounts:invite' %}"
+        class="mt-4 flex flex-wrap items-end gap-2">
+    {% csrf_token %}
+    <div class="grow">
+      <label class="label">Work email</label>
+      {{ invite_form.email }}
+    </div>
+    <div>
+      <label class="label">Role</label>
+      {{ invite_form.role }}
+    </div>
+    <button class="btn-primary">Send invitation</button>
+  </form>
+</section>
+
+{% if invitations %}
+  <section class="mt-6 card-pad">
+    <h2 class="font-semibold text-neutral-grey14">Pending invitations</h2>
+    <ul class="mt-3 space-y-2 text-sm">
+      {% for invitation in invitations %}
+        <li class="flex items-center justify-between border-b border-neutral-grey94 pb-2">
+          <span>
+            {{ invitation.email }}
+            <span class="chip-info ml-1">{{ invitation.get_role_display }}</span>
+            <span class="ml-2 text-xs text-neutral-grey56">
+              expires {{ invitation.expires_at|date:"j M Y" }}
+              {% if invitation.is_expired %}· expired{% endif %}
+            </span>
+          </span>
+          <form method="post"
+                action="{% url 'accounts:revoke_invitation' invitation.pk %}">
+            {% csrf_token %}
+            <button class="text-xs text-status-danger hover:underline">Revoke</button>
+          </form>
+        </li>
+      {% endfor %}
+    </ul>
+  </section>
+{% endif %}
+
+<div class="mt-6 overflow-hidden card">
+  <table class="table-base">
+    <thead class="table-head">
+      <tr>
+        <th class="px-4 py-3">Name</th><th class="px-4 py-3">Email</th>
+        <th class="px-4 py-3">Role</th><th class="px-4 py-3">Status</th>
+        <th class="px-4 py-3 text-right">Last sign-in</th><th class="px-4 py-3"></th>
+      </tr>
+    </thead>
+    <tbody class="divide-y divide-neutral-grey94">
+      {% for u in users %}
+        <tr>
+          <td class="px-4 py-3">{{ u.full_name|default:u.username }}</td>
+          <td class="px-4 py-3 text-neutral-grey38">{{ u.email }}</td>
+          <td class="px-4 py-3">
+            <span class="chip-info">{{ u.get_role_display }}</span>
+          </td>
+          <td class="px-4 py-3">
+            {% if u.is_active %}<span class="chip-ok">Active</span>
+            {% else %}<span class="chip-critical">Deactivated</span>{% endif %}
+          </td>
+          <td class="px-4 py-3 text-right text-xs text-neutral-grey56">
+            {{ u.last_login|date:"j M Y H:i"|default:"never" }}
+          </td>
+          <td class="px-4 py-3 text-right">
+            <a href="{% url 'accounts:edit_user' u.pk %}"
+               class="text-xs text-brand-70 hover:underline">Edit</a>
+          </td>
+        </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}

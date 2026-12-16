@@ -1,0 +1,410 @@
+@import "tailwindcss";
+
+/* Templates live outside the CSS tree, so Tailwind is told where to look.
+   Without this it scans only files adjacent to this stylesheet and every
+   utility class in the Django templates is dropped from the build. */
+@source "../../templates/**/*.html";
+@source "../../apps/**/*.py";
+
+/* --------------------------------------------------------------------------
+   Fluent 2 tokens, as used by the Microsoft Entra admin centre.
+
+   The console is an internal tool for consultants who spend their day in the
+   Entra and Azure portals. Matching that visual language means no context
+   switch — the navigation, density and colour semantics are already familiar.
+   -------------------------------------------------------------------------- */
+
+@theme {
+  /* Brand ramp — Fluent 2 communication blue */
+  --color-brand-10: #061724;
+  --color-brand-20: #082338;
+  --color-brand-30: #0a2e4a;
+  --color-brand-40: #0c3b5e;
+  --color-brand-50: #0e4775;
+  --color-brand-60: #0f548c;
+  --color-brand-70: #115ea3;
+  --color-brand-80: #0f6cbd;   /* primary */
+  --color-brand-90: #2886de;
+  --color-brand-100: #479ef5;
+  --color-brand-110: #62abf5;
+  --color-brand-120: #77b7f7;
+  --color-brand-130: #96c6fa;
+  --color-brand-140: #b4d6fa;
+  --color-brand-150: #cfe4fa;
+  --color-brand-160: #ebf3fc;
+
+  /* Neutrals — Fluent grey ramp */
+  --color-neutral-white: #ffffff;
+  --color-neutral-grey98: #faf9f8;
+  --color-neutral-grey96: #f5f5f5;
+  --color-neutral-grey94: #f0f0f0;
+  --color-neutral-grey92: #ebebeb;
+  --color-neutral-grey90: #e6e6e6;
+  --color-neutral-grey88: #e0e0e0;
+  --color-neutral-grey86: #dbdbdb;
+  --color-neutral-grey82: #d1d1d1;
+  --color-neutral-grey68: #adadad;
+  --color-neutral-grey56: #8f8f8f;
+  --color-neutral-grey38: #616161;
+  --color-neutral-grey26: #424242;
+  --color-neutral-grey14: #242424;
+
+  /* The Entra command header */
+  --color-shell-header: #0f1e2e;
+  --color-shell-header-hover: #1c3247;
+
+  /* Fluent status colours */
+  --color-status-danger: #c50f1f;
+  --color-status-danger-bg: #fdf3f4;
+  --color-status-severe: #d13438;
+  --color-status-warning: #f7630c;
+  --color-status-warning-bg: #fff9f5;
+  --color-status-caution: #ffaa44;
+  --color-status-success: #0e700e;
+  --color-status-success-bg: #f1faf1;
+  --color-status-info: #0f6cbd;
+  --color-status-info-bg: #f0f6fc;
+
+  /* Segoe UI is the Entra typeface; the stack degrades sensibly off Windows */
+  --font-sans: "Segoe UI", "Segoe UI Web (West European)", -apple-system,
+               BlinkMacSystemFont, Roboto, "Helvetica Neue", sans-serif;
+  --font-mono: "Cascadia Code", "Cascadia Mono", Consolas, "Courier New", monospace;
+
+  /* Fluent elevation */
+  --shadow-fluent-2: 0 1px 2px rgba(0, 0, 0, 0.14), 0 0 2px rgba(0, 0, 0, 0.12);
+  --shadow-fluent-4: 0 2px 4px rgba(0, 0, 0, 0.14), 0 0 2px rgba(0, 0, 0, 0.12);
+  --shadow-fluent-8: 0 4px 8px rgba(0, 0, 0, 0.14), 0 0 2px rgba(0, 0, 0, 0.12);
+  --shadow-fluent-16: 0 8px 16px rgba(0, 0, 0, 0.14), 0 0 2px rgba(0, 0, 0, 0.12);
+}
+
+/* Fluent uses a 4px radius almost everywhere, and 14px base type. */
+@layer base {
+  html {
+    font-size: 14px;
+  }
+  body {
+    background-color: var(--color-neutral-grey98);
+    color: var(--color-neutral-grey14);
+    -webkit-font-smoothing: antialiased;
+  }
+  /* Focus rings follow Fluent's two-tone strong focus indicator. */
+  :focus-visible {
+    outline: 2px solid var(--color-neutral-grey14);
+    outline-offset: 1px;
+    border-radius: 4px;
+  }
+}
+
+/* --------------------------------------------------------------------------
+   Shell
+   -------------------------------------------------------------------------- */
+
+@utility shell-header {
+  @apply flex h-12 items-center gap-2 bg-shell-header px-3 text-white;
+}
+
+@utility shell-header-btn {
+  @apply flex h-10 w-10 shrink-0 items-center justify-center rounded
+         text-white/90 transition-colors hover:bg-shell-header-hover;
+}
+
+@utility shell-search {
+  @apply h-8 w-full rounded border border-white/20 bg-white/10 px-3 text-sm
+         text-white placeholder:text-white/60 focus:border-white/40
+         focus:bg-white/15 focus:outline-none;
+}
+
+@utility nav-rail {
+  @apply w-64 shrink-0 border-r border-neutral-grey88 bg-neutral-white;
+}
+
+/* Left navigation, matching the Entra tree: 32px rows, icon then label, and a
+   3px accent bar on the selected item. */
+@utility nav-item {
+  @apply flex items-center gap-3 rounded-sm border-l-[3px] border-transparent
+         py-1.5 pl-3 pr-2 text-sm text-neutral-grey26 transition-colors
+         hover:bg-neutral-grey94;
+}
+
+@utility nav-item-active {
+  @apply nav-item border-brand-80 bg-brand-160 font-semibold text-brand-70
+         hover:bg-brand-160;
+}
+
+@utility nav-group-label {
+  @apply flex w-full cursor-pointer items-center gap-2 rounded-sm py-1.5 pl-3
+         pr-2 text-xs font-semibold uppercase tracking-wide text-neutral-grey38
+         hover:bg-neutral-grey94;
+}
+
+/* --------------------------------------------------------------------------
+   Page chrome
+   -------------------------------------------------------------------------- */
+
+@utility breadcrumb {
+  @apply flex flex-wrap items-center gap-1 text-xs text-neutral-grey38;
+}
+
+@utility breadcrumb-link {
+  @apply text-brand-70 hover:underline;
+}
+
+@utility page-title {
+  @apply text-xl font-semibold text-neutral-grey14;
+}
+
+@utility page-subtitle {
+  @apply mt-1 text-sm text-neutral-grey38;
+}
+
+/* The Fluent CommandBar: text+icon buttons in a row above the content. */
+@utility command-bar {
+  @apply flex flex-wrap items-center gap-1 border-b border-neutral-grey88 pb-2;
+}
+
+@utility command-btn {
+  @apply inline-flex items-center gap-2 rounded px-2.5 py-1.5 text-sm
+         text-neutral-grey26 transition-colors hover:bg-neutral-grey94
+         disabled:cursor-not-allowed disabled:text-neutral-grey68;
+}
+
+@utility command-btn-primary {
+  @apply command-btn font-semibold text-brand-70 hover:bg-brand-160;
+}
+
+/* --------------------------------------------------------------------------
+   Buttons
+   -------------------------------------------------------------------------- */
+
+@utility btn {
+  @apply inline-flex items-center justify-center gap-2 rounded border px-3
+         py-1.5 text-sm font-semibold transition-colors;
+}
+
+@utility btn-primary {
+  @apply btn border-brand-80 bg-brand-80 text-white hover:border-brand-70
+         hover:bg-brand-70;
+}
+
+@utility btn-secondary {
+  @apply btn border-neutral-grey82 bg-neutral-white text-neutral-grey14
+         hover:bg-neutral-grey94;
+}
+
+@utility btn-danger {
+  @apply btn border-neutral-grey82 bg-neutral-white text-status-danger
+         hover:bg-status-danger-bg;
+}
+
+@utility btn-subtle {
+  @apply btn border-transparent bg-transparent text-brand-70 hover:bg-brand-160;
+}
+
+/* --------------------------------------------------------------------------
+   Surfaces
+   -------------------------------------------------------------------------- */
+
+@utility card {
+  @apply rounded border border-neutral-grey88 bg-neutral-white shadow-fluent-2;
+}
+
+@utility card-pad {
+  @apply card p-5;
+}
+
+@utility card-header {
+  @apply border-b border-neutral-grey90 px-5 py-3 text-sm font-semibold
+         text-neutral-grey14;
+}
+
+/* Fluent stat tile, as on the Entra overview blades. */
+@utility stat-tile {
+  @apply card flex flex-col justify-between p-4;
+}
+
+@utility stat-value {
+  @apply text-2xl font-semibold text-neutral-grey14;
+}
+
+@utility stat-label {
+  @apply mt-1 text-xs text-neutral-grey38;
+}
+
+/* --------------------------------------------------------------------------
+   DetailsList — the Fluent table
+   -------------------------------------------------------------------------- */
+
+@utility table-base {
+  @apply min-w-full text-sm;
+}
+
+@utility table-head {
+  @apply border-b border-neutral-grey88 text-left text-xs font-semibold
+         text-neutral-grey38;
+}
+
+@utility table-row {
+  @apply border-b border-neutral-grey92 transition-colors hover:bg-neutral-grey96;
+}
+
+@utility table-cell {
+  @apply px-3 py-2.5 align-middle;
+}
+
+@utility table-empty {
+  @apply px-3 py-12 text-center text-sm text-neutral-grey38;
+}
+
+/* --------------------------------------------------------------------------
+   Badges — severity semantics shared by tables, findings and the dashboard
+   -------------------------------------------------------------------------- */
+
+@utility chip {
+  @apply inline-flex items-center gap-1.5 rounded-sm px-2 py-0.5 text-xs
+         font-semibold;
+}
+
+@utility chip-critical { @apply chip bg-status-danger-bg text-status-danger; }
+@utility chip-high     { @apply chip bg-status-warning-bg text-status-warning; }
+@utility chip-medium   { @apply chip bg-[#fff4ce] text-[#8a5700]; }
+@utility chip-low      { @apply chip bg-status-info-bg text-status-info; }
+@utility chip-info     { @apply chip bg-neutral-grey94 text-neutral-grey38; }
+@utility chip-ok       { @apply chip bg-status-success-bg text-status-success; }
+
+/* A 6px status dot, as Entra uses in its health and status columns. */
+@utility dot {
+  @apply inline-block h-1.5 w-1.5 shrink-0 rounded-full;
+}
+
+/* --------------------------------------------------------------------------
+   Project workspace — the phase tab strip
+
+   Fluent Pivot: an underline on the selected tab, not a boxed tab. Each tab
+   carries a state marker and a one-line detail, so the strip doubles as the
+   project's status at a glance.
+   -------------------------------------------------------------------------- */
+
+@utility tab-strip {
+  @apply flex items-stretch gap-1 overflow-x-auto border-b border-neutral-grey88;
+}
+
+@utility tab-item {
+  @apply relative flex min-w-[7.5rem] shrink-0 flex-col gap-0.5
+         border-b-2 border-transparent px-3 pb-2 pt-2 text-left transition-colors
+         hover:bg-neutral-grey96;
+}
+
+@utility tab-item-active {
+  @apply tab-item border-brand-80 bg-brand-160/40 hover:bg-brand-160/60;
+}
+
+@utility tab-label {
+  @apply flex items-center gap-1.5 text-sm font-semibold text-neutral-grey26;
+}
+
+@utility tab-label-active {
+  @apply tab-label text-brand-70;
+}
+
+@utility tab-detail {
+  @apply truncate text-xs text-neutral-grey56;
+}
+
+/* Phase markers. Colour alone never carries the meaning — each is paired with
+   a distinct glyph in the markup, for the same reason severity chips are. */
+@utility phase-done      { @apply text-status-success; }
+@utility phase-active    { @apply text-brand-70; }
+@utility phase-attention { @apply text-status-warning; }
+@utility phase-blocked   { @apply text-status-danger; }
+@utility phase-pending   { @apply text-neutral-grey68; }
+
+/* HTMX request indicator. Without this rule the element marked
+   hx-indicator is visible permanently rather than only in flight. */
+.htmx-indicator {
+  @apply invisible opacity-0 transition-opacity duration-150;
+}
+.htmx-request .htmx-indicator,
+.htmx-request.htmx-indicator {
+  @apply visible opacity-100;
+}
+
+/* The "what to do next" line under the tab strip. */
+@utility next-step {
+  @apply mt-3 flex items-start gap-2.5 rounded border border-neutral-grey88
+         bg-neutral-grey96 px-3 py-2 text-sm text-neutral-grey26;
+}
+
+/* A metric on the project header: value over label, no card chrome. */
+@utility header-stat {
+  @apply flex flex-col;
+}
+
+@utility header-stat-value {
+  @apply text-lg font-semibold tabular-nums leading-tight text-neutral-grey14;
+}
+
+@utility header-stat-label {
+  @apply text-xs text-neutral-grey56;
+}
+
+/* --------------------------------------------------------------------------
+   Forms
+   -------------------------------------------------------------------------- */
+
+@utility field {
+  @apply w-full rounded border border-neutral-grey82 bg-neutral-white px-2.5
+         py-1.5 text-sm text-neutral-grey14 transition-colors
+         placeholder:text-neutral-grey56 focus:border-brand-80
+         focus:outline-none focus:ring-1 focus:ring-brand-80;
+}
+
+@utility label {
+  @apply block text-sm font-semibold text-neutral-grey14;
+}
+
+@utility hint {
+  @apply mt-1 text-xs text-neutral-grey38;
+}
+
+/* Fluent MessageBar */
+@utility message-bar {
+  @apply flex items-start gap-3 rounded border-l-[3px] px-4 py-3 text-sm;
+}
+
+@utility message-bar-info {
+  @apply message-bar border-brand-80 bg-status-info-bg text-neutral-grey14;
+}
+
+@utility message-bar-success {
+  @apply message-bar border-status-success bg-status-success-bg text-neutral-grey14;
+}
+
+@utility message-bar-warning {
+  @apply message-bar border-status-warning bg-status-warning-bg text-neutral-grey14;
+}
+
+@utility message-bar-error {
+  @apply message-bar border-status-danger bg-status-danger-bg text-neutral-grey14;
+}
+
+/* Code and command blocks — the remediation commands customers copy out. */
+@utility code-block {
+  @apply overflow-x-auto rounded border border-neutral-grey88 bg-neutral-grey96
+         p-3 font-mono text-xs text-neutral-grey26;
+}
+
+@utility copy-btn {
+  @apply absolute top-2 right-2 inline-flex items-center gap-1.5 rounded border
+         border-neutral-grey82 bg-neutral-white px-2 py-1 text-xs font-semibold
+         text-neutral-grey26 shadow-fluent-2 transition-colors
+         hover:bg-neutral-grey94;
+}
+
+/* On a dark command block the light button would glare. */
+@utility copy-btn-dark {
+  @apply border-white/20 bg-white/10 text-neutral-grey94 hover:bg-white/20;
+}
+
+@utility copy-btn-done {
+  @apply border-status-success bg-status-success-bg text-status-success;
+}

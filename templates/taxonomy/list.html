@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+{% block title %}Canonical controls{% endblock %}
+
+{% block content %}
+<div class="flex items-center justify-between">
+  <h1 class="text-2xl font-semibold text-neutral-grey14">Canonical control taxonomy</h1>
+  <a href="{% url 'taxonomy:coverage' %}" class="text-sm text-brand-70 hover:underline">
+    Coverage report →
+  </a>
+</div>
+<p class="mt-1 text-sm text-neutral-grey38">
+  The framework-independent backbone. Findings roll up across frameworks and customers
+  only because every framework control maps here.
+</p>
+
+<div class="mt-6 overflow-hidden card">
+  <table class="table-base">
+    <thead class="table-head">
+      <tr>
+        <th class="px-4 py-3">Code</th><th class="px-4 py-3">Control</th>
+        <th class="px-4 py-3">Domain</th><th class="px-4 py-3">CIS v8</th>
+        <th class="px-4 py-3">NIST CSF</th><th class="px-4 py-3">Observable</th>
+        <th class="px-4 py-3 text-right">Mappings</th>
+      </tr>
+    </thead>
+    <tbody class="divide-y divide-neutral-grey94">
+      {% for control in controls %}
+        <tr>
+          <td class="px-4 py-3 font-mono text-xs">{{ control.code }}</td>
+          <td class="px-4 py-3">{{ control.name }}</td>
+          <td class="px-4 py-3 text-neutral-grey38">{{ control.domain.code }}</td>
+          <td class="px-4 py-3 text-xs text-neutral-grey38">{{ control.cis_ref|default:"—" }}</td>
+          <td class="px-4 py-3 text-xs text-neutral-grey38">{{ control.nist_csf_ref|default:"—" }}</td>
+          <td class="px-4 py-3">
+            {% if control.is_api_observable %}
+              <span class="chip-ok">API</span>
+            {% else %}
+              <span class="chip-medium">Assertion</span>
+            {% endif %}
+          </td>
+          <td class="px-4 py-3 text-right">{{ control.mapping_count }}</td>
+        </tr>
+      {% empty %}
+        <tr><td colspan="7" class="px-4 py-12 text-center text-neutral-grey38">
+          Taxonomy not seeded yet. Run <code>manage.py seed_taxonomy</code>.
+        </td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}

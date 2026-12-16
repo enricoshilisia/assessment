@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+{% block title %}Customers · {{ PLATFORM_NAME }}{% endblock %}
+
+{% block content %}
+<div class="flex items-center justify-between">
+  <h1 class="text-2xl font-semibold text-neutral-grey14">Customers</h1>
+  {% if "create_customer" in can %}
+    <a href="{% url 'customers:create' %}" class="btn-primary">New customer</a>
+  {% endif %}
+</div>
+
+<form method="get" class="mt-4">
+  <input type="search" name="q" value="{{ request.GET.q }}" placeholder="Search customers"
+         class="field max-w-sm">
+</form>
+
+<div class="mt-6 overflow-hidden card">
+  <table class="table-base">
+    <thead class="table-head">
+      <tr>
+        <th class="px-4 py-3">Customer</th>
+        <th class="px-4 py-3">Country</th>
+        <th class="px-4 py-3">Industry</th>
+        <th class="px-4 py-3">Size</th>
+        <th class="px-4 py-3 text-right">Tenants</th>
+        <th class="px-4 py-3 text-right">Engagements</th>
+      </tr>
+    </thead>
+    <tbody class="divide-y divide-neutral-grey94">
+      {% for customer in customers %}
+        <tr>
+          <td class="px-4 py-3">
+            <a href="{% url 'customers:detail' customer.slug %}"
+               class="font-medium text-brand-70 hover:underline">{{ customer.name }}</a>
+            {% if customer.is_group %}<span class="chip-info ml-1">group</span>{% endif %}
+            {% if customer.parent %}
+              <span class="ml-1 text-xs text-neutral-grey56">branch of {{ customer.parent }}</span>
+            {% endif %}
+          </td>
+          <td class="px-4 py-3 text-neutral-grey38">{{ customer.country.name }}</td>
+          <td class="px-4 py-3 text-neutral-grey38">{{ customer.industry|default:"—" }}</td>
+          <td class="px-4 py-3 text-neutral-grey38">
+            {{ customer.get_size_band_display|default:"—" }}
+          </td>
+          <td class="px-4 py-3 text-right">{{ customer.tenant_count }}</td>
+          <td class="px-4 py-3 text-right">{{ customer.engagement_count }}</td>
+        </tr>
+      {% empty %}
+        <tr><td colspan="6" class="px-4 py-12 text-center text-neutral-grey38">
+          No customers yet.
+        </td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}

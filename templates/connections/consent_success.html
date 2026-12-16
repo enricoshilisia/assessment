@@ -1,0 +1,59 @@
+{% extends "base_anon.html" %}
+{% comment %}
+Reached by the CUSTOMER's Global Administrator, who has no account here.
+It must therefore extend the signed-out base — the console shell renders
+nothing without an authenticated user.
+{% endcomment %}
+{% block title %}Access granted · {{ PLATFORM_NAME }}{% endblock %}
+
+{% block content %}
+<div class="w-full max-w-2xl card p-8 shadow-fluent-16">
+
+  <div class="flex items-start gap-3">
+    <svg width="24" height="24" viewBox="0 0 16 16" fill="currentColor"
+         class="mt-0.5 shrink-0 text-status-success" aria-hidden="true">
+      <path d="M8 1.5a6.5 6.5 0 100 13 6.5 6.5 0 000-13zm3.1 4.6l-3.6 4.5a.5.5 0 01-.74.04L4.7 8.6a.5.5 0 01.7-.72l1.7 1.66 3.24-4.06a.5.5 0 11.78.62z"/>
+    </svg>
+    <div>
+      <h1 class="text-xl font-semibold text-neutral-grey14">Access granted</h1>
+      <p class="mt-1 text-sm text-neutral-grey38">
+        Administrative consent has been recorded for
+        <strong class="text-neutral-grey14">{{ tenant.customer.name }}</strong>
+        and verified against the expected tenant identifier.
+      </p>
+    </div>
+  </div>
+
+  <div class="mt-6 message-bar-warning">
+    <div>
+      <p class="font-semibold">Two steps remain</p>
+      <p class="mt-1">
+        Consent alone does not grant Azure resource access or compliance data access.
+        Please run both commands below, then tell your CPS consultant.
+      </p>
+    </div>
+  </div>
+
+  <h2 class="mt-6 text-sm font-semibold text-neutral-grey14">
+    1. Azure Reader at Tenant Root Group scope
+  </h2>
+  <p class="mt-1 text-xs text-neutral-grey38">
+    Note that a Global Administrator has no Azure resource access by default. Enable
+    <em>Access management for Azure resources</em> in Entra → Properties first.
+  </p>
+  <div class="mt-2">{% include "_partials/copyable.html" with value=azure_command dark=True %}</div>
+
+  <h2 class="mt-6 text-sm font-semibold text-neutral-grey14">
+    2. Global Reader directory role
+  </h2>
+  <p class="mt-1 text-xs text-neutral-grey38">
+    Read-only, and covers the compliance surface.
+  </p>
+  <div class="mt-2">{% include "_partials/copyable.html" with value=global_reader_command dark=True %}</div>
+
+  <p class="mt-8 border-t border-neutral-grey90 pt-4 text-xs text-neutral-grey56">
+    You can withdraw this access at any time by deleting the enterprise application
+    from your tenant. No contact with CPS is required, and it takes effect immediately.
+  </p>
+</div>
+{% endblock %}

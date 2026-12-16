@@ -1,0 +1,96 @@
+{% extends "base.html" %}
+{% block title %}New engagement · {{ PLATFORM_NAME }}{% endblock %}
+
+{% block breadcrumb %}
+  <span>/</span>
+  {% if customer %}
+    <a href="{% url 'customers:list' %}" class="breadcrumb-link">Customers</a>
+    <span>/</span>
+    <a href="{% url 'customers:detail' customer.slug %}"
+       class="breadcrumb-link">{{ customer.name }}</a>
+  {% else %}
+    <a href="{% url 'engagements:list' %}" class="breadcrumb-link">Engagements</a>
+  {% endif %}
+  <span>/</span><span>New engagement</span>
+{% endblock %}
+
+{% block content %}
+<div class="mt-3">
+  <h1 class="page-title">New engagement</h1>
+  <p class="page-subtitle">
+    {% if customer %}
+      for {{ customer.name }}
+    {% else %}
+      An engagement groups the assessments delivered to one customer under one reference.
+    {% endif %}
+  </p>
+</div>
+
+<form method="post" class="mt-5 max-w-2xl" novalidate>
+  {% csrf_token %}
+  {% if customer %}
+    {# Carried through the POST so a validation error does not lose the context. #}
+    <input type="hidden" name="customer_slug" value="{{ customer.slug }}">
+  {% endif %}
+
+  {% if form.non_field_errors %}
+    <div class="message-bar-error mb-4">
+      <div>{% for error in form.non_field_errors %}<p>{{ error }}</p>{% endfor %}</div>
+    </div>
+  {% endif %}
+
+  <section class="card">
+    <h2 class="card-header">Engagement</h2>
+    <div class="space-y-5 p-5">
+
+      {% if customer %}
+        <div class="flex items-center gap-3 rounded border border-neutral-grey88
+                    bg-neutral-grey96 px-4 py-3">
+          {% if customer.logo %}
+            <img src="{{ customer.logo.url }}" alt=""
+                 class="h-8 w-8 rounded bg-neutral-white object-contain p-0.5">
+          {% endif %}
+          <div class="min-w-0">
+            <p class="text-xs text-neutral-grey38">Customer</p>
+            <p class="font-semibold text-neutral-grey14">{{ customer.name }}</p>
+          </div>
+          <a href="{% url 'engagements:create' %}"
+             class="ml-auto text-xs text-brand-70 hover:underline">Change</a>
+        </div>
+      {% else %}
+        {% include "_partials/field.html" with field=form.customer %}
+      {% endif %}
+
+      {% include "_partials/field.html" with field=form.title %}
+      {% include "_partials/field.html" with field=form.country %}
+
+      <div class="grid gap-5 sm:grid-cols-2">
+        {% include "_partials/field.html" with field=form.lead %}
+        {% include "_partials/field.html" with field=form.started_on %}
+      </div>
+
+      {% include "_partials/field.html" with field=form.scope_note %}
+    </div>
+  </section>
+
+  <section class="card mt-4">
+    <h2 class="card-header">Team</h2>
+    <div class="p-5">
+      <p class="hint mb-3">
+        You are added automatically as lead. Team members can edit this engagement;
+        everyone else sees it read-only on the portfolio.
+      </p>
+      {% include "_partials/field.html" with field=form.team %}
+    </div>
+  </section>
+
+  <div class="mt-5 flex items-center gap-2">
+    <button type="submit" class="btn-primary">Create engagement</button>
+    <a href="{% if customer %}{% url 'customers:detail' customer.slug %}{% else %}{% url 'engagements:list' %}{% endif %}"
+       class="btn-secondary">Cancel</a>
+    <span class="ml-auto text-xs text-neutral-grey56">
+      A reference like CPS-2026-0001 is allocated automatically.
+    </span>
+  </div>
+</form>
+{% endblock %}

@@ -1,0 +1,52 @@
+{% comment %}
+One consultant assertion, saved over HTMX.
+
+The old form posted and reloaded the whole page for each of ~15 assertions,
+losing scroll position every time. This swaps just the row and shows who stated
+it and when — the attribution that makes it usable as evidence (§6.10).
+{% endcomment %}
+<form class="flex flex-wrap items-center gap-2 px-5 py-2.5"
+      id="assertion-{{ row.key }}"
+      hx-post="{% url 'engagements:save_assertion' project.pk %}"
+      hx-target="this"
+      hx-swap="outerHTML"
+      hx-disabled-elt="find button">
+  {% csrf_token %}
+  <input type="hidden" name="field_key" value="{{ row.key }}">
+
+  <span class="min-w-[15rem] flex-1 text-sm text-neutral-grey26">{{ row.label }}</span>
+
+  {% if can_edit %}
+    <select name="answer" class="field w-28" {% if not can_edit %}disabled{% endif %}>
+      <option value="" {% if not row.assertion.answer %}selected{% endif %}>—</option>
+      <option value="yes"     {% if row.assertion.answer == "yes" %}selected{% endif %}>Yes</option>
+      <option value="no"      {% if row.assertion.answer == "no" %}selected{% endif %}>No</option>
+      <option value="unknown" {% if row.assertion.answer == "unknown" %}selected{% endif %}>Unknown</option>
+    </select>
+
+    <input type="text" name="detail" placeholder="Detail" maxlength="500"
+           class="field w-56" value="{{ row.assertion.detail|default:'' }}">
+
+    <button class="btn-secondary !py-1 text-xs">Save</button>
+  {% else %}
+    <span class="text-sm text-neutral-grey38">
+      {{ row.assertion.get_answer_display|default:"—" }}
+      {% if row.assertion.detail %}
+        <span class="text-neutral-grey56">· {{ row.assertion.detail }}</span>
+      {% endif %}
+    </span>
+  {% endif %}
+
+  {# Provenance: who stated it, and when. Never lost (rule 2). #}
+  <span class="w-full text-xs sm:w-auto sm:min-w-[11rem] sm:text-right">
+    {% if save_error %}
+      <span class="text-status-danger">{{ save_error }}</span>
+    {% elif row.assertion %}
+      <span class="text-neutral-grey56">
+        Stated by
+        {{ row.assertion.stated_by.get_full_name|default:row.assertion.stated_by.username }}
+        · {{ row.assertion.updated_at|date:"j M Y" }}
+      </span>
+    {% endif %}
+  </span>
+</form>

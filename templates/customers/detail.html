@@ -1,0 +1,338 @@
+{% extends "base.html" %}
+{% block title %}{{ customer.name }} · {{ PLATFORM_NAME }}{% endblock %}
+
+{% block breadcrumb %}
+  <span>/</span>
+  <a href="{% url 'customers:list' %}" class="breadcrumb-link">Customers</a>
+  <span>/</span><span>{{ customer.name }}</span>
+{% endblock %}
+
+{% block content %}
+<div class="mt-3 flex flex-wrap items-start justify-between gap-4">
+  <div class="flex items-start gap-4">
+    {% if customer.logo %}
+      <img src="{{ customer.logo.url }}" alt=""
+           class="h-12 w-12 rounded border border-neutral-grey88 bg-neutral-white
+                  object-contain p-1">
+    {% endif %}
+    <div>
+      <h1 class="page-title">{{ customer.name }}</h1>
+      <p class="page-subtitle">
+        {% if customer.legal_name %}{{ customer.legal_name }} · {% endif %}
+        {{ customer.country.name }}
+        {% if customer.industry %} · {{ customer.industry }}{% endif %}
+        {% if customer.size_band %} · {{ customer.get_size_band_display }}{% endif %}
+      </p>
+    </div>
+  </div>
+</div>
+
+<div class="command-bar mt-4">
+  {% if "create_customer" in can %}
+    <a href="{% url 'customers:update' customer.slug %}" class="command-btn">Edit</a>
+  {% endif %}
+  {% if "connect_tenant" in can %}
+    <a href="{% url 'customers:tenant_create' customer.slug %}" class="command-btn-primary">
+      Add tenant
+    </a>
+  {% endif %}
+  {% if "create_engagement" in can %}
+    <a href="{% url 'engagements:create' %}?customer={{ customer.slug }}"
+       class="command-btn">New engagement</a>
+  {% endif %}
+  {% if "delete_customer" in can %}
+    <a href="{% url 'customers:delete' customer.slug %}"
+       class="command-btn ml-auto text-status-danger hover:bg-status-danger-bg">
+      <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+        <path d="M6.5 1a.5.5 0 00-.5.5V2H3a.5.5 0 000 1h.4l.7 9.1A1.5 1.5 0 005.6 13.5h4.8a1.5 1.5 0 001.5-1.4l.7-9.1h.4a.5.5 0 000-1h-3v-.5a.5.5 0 00-.5-.5h-3zM4.9 3h6.2l-.7 9a.5.5 0 01-.5.5H5.6a.5.5 0 01-.5-.5l-.7-9z"/>
+      </svg>
+      Delete
+    </a>
+  {% endif %}
+</div>
+
+{% if not customer.is_active %}
+  <div class="message-bar-warning mt-4">
+    <div>
+      <p class="font-semibold">This customer is deactivated</p>
+      <p class="mt-1">
+        Their history is intact but they are hidden from active lists.
+      </p>
+      <form method="post" action="{% url 'customers:deactivate' customer.slug %}" class="mt-3">
+        {% csrf_token %}
+        <button class="btn-secondary">Reactivate</button>
+      </form>
+    </div>
+  </div>
+{% endif %}
+
+{# ---- Guided next step. The order matters and is not obvious. ---- #}
+{% if not tenants %}
+  <div class="message-bar-info mt-4">
+    <div>
+      <p class="font-semibold">Next: record their Microsoft tenant</p>
+      <p class="mt-1">
+        A consent link is generated per engagement <em>and</em> tenant, so the tenant
+        must exist first. You will need their directory (tenant) ID — confirm it in
+        writing before entering it.
+      </p>
+      <a href="{% url 'customers:tenant_create' customer.slug %}"
+         class="btn-primary mt-3">Add tenant</a>
+    </div>
+  </div>
+{% elif not engagements %}
+  <div class="message-bar-info mt-4">
+    <div>
+      <p class="font-semibold">Next: create an engagement</p>
+      <p class="mt-1">
+        Consent is bound to an engagement, so the link can only be generated once one
+        exists. Open the engagement afterwards to produce the link.
+      </p>
+      <a href="{% url 'engagements:create' %}?customer={{ customer.slug }}"
+         class="btn-primary mt-3">New engagement</a>
+    </div>
+  </div>
+{% endif %}
+
+{% if cross_sell %}
+  <div class="message-bar-warning mt-4">
+    <div>
+      <p class="font-semibold">Unassessed gaps detected</p>
+      <p class="mt-1">{{ cross_sell.message }}</p>
+      <a href="{% url 'findings:latent_list' %}?customer={{ customer.slug }}"
+         class="btn-secondary mt-3">Review the gaps</a>
+    </div>
+  </div>
+{% endif %}
+
+<div class="mt-5 grid gap-4 lg:grid-cols-3">
+  <div class="space-y-4 lg:col-span-2">
+
+    {# ---- Tenants ---- #}
+    <section class="card">
+      <h2 class="card-header">Microsoft tenants</h2>
+      <div class="overflow-x-auto">
+        <table class="table-base">
+          <thead class="table-head">
+            <tr>
+              <th class="table-cell">Label</th>
+              <th class="table-cell">Primary domain</th>
+              <th class="table-cell">Directory ID</th>
+              <th class="table-cell">Connection</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for tenant in tenants %}
+              <tr class="table-row">
+                <td class="table-cell">
+                  <a href="{% url 'connections:tenant_detail' tenant.pk %}"
+                     class="font-semibold text-brand-70 hover:underline">{{ tenant.label }}</a>
+                  {% if tenant.is_default %}
+                    <span class="chip-info ml-1">default</span>
+                  {% endif %}
+                </td>
+                <td class="table-cell text-neutral-grey38">{{ tenant.primary_domain }}</td>
+                <td class="table-cell font-mono text-xs text-neutral-grey56">
+                  {{ tenant.tenant_id }}
+                </td>
+                <td class="table-cell">
+                  {% if tenant.is_connected %}
+                    <span class="chip-ok">Consented</span>
+                  {% else %}
+                    <span class="chip-critical">No consent</span>
+                  {% endif %}
+                </td>
+              </tr>
+            {% empty %}
+              <tr><td colspan="4" class="table-empty">No tenants recorded.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    {# ---- Engagements ---- #}
+    <section class="card">
+      <h2 class="card-header">Engagements</h2>
+      <div class="overflow-x-auto">
+        <table class="table-base">
+          <thead class="table-head">
+            <tr>
+              <th class="table-cell">Reference</th>
+              <th class="table-cell">Title</th>
+              <th class="table-cell">Status</th>
+              <th class="table-cell">Lead</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for engagement in engagements %}
+              <tr class="table-row">
+                <td class="table-cell font-mono text-xs">
+                  <a href="{% url 'engagements:detail' engagement.pk %}"
+                     class="text-brand-70 hover:underline">{{ engagement.reference }}</a>
+                </td>
+                <td class="table-cell">{{ engagement.title }}</td>
+                <td class="table-cell">
+                  <span class="chip-info">{{ engagement.get_status_display }}</span>
+                </td>
+                <td class="table-cell text-neutral-grey38">{{ engagement.lead }}</td>
+              </tr>
+            {% empty %}
+              <tr><td colspan="4" class="table-empty">No engagements yet.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    {# ---- Contacts ---- #}
+    <section class="card">
+      <h2 class="card-header">Contacts</h2>
+      <div class="p-5">
+        <p class="text-xs text-neutral-grey38">
+          Their Global Administrator belongs here — they need no account on this
+          platform. Recording them is how CPS tracks who was asked for consent and who
+          receives the finished report.
+        </p>
+
+        <table class="table-base mt-4">
+          <thead class="table-head">
+            <tr>
+              <th class="table-cell">Name</th>
+              <th class="table-cell">Email</th>
+              <th class="table-cell">Role</th>
+              <th class="table-cell"></th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for contact in contacts %}
+              <tr class="table-row">
+                <td class="table-cell">
+                  {{ contact.full_name }}
+                  {% if contact.is_primary %}<span class="chip-info ml-1">primary</span>{% endif %}
+                </td>
+                <td class="table-cell">
+                  <a href="mailto:{{ contact.email }}"
+                     class="text-brand-70 hover:underline">{{ contact.email }}</a>
+                </td>
+                <td class="table-cell text-neutral-grey38">
+                  {{ contact.job_title|default:"—" }}
+                  {% if contact.receives_reports %}
+                    <span class="chip-ok ml-1">reports</span>
+                  {% endif %}
+                </td>
+                <td class="table-cell text-right">
+                  {% if "create_customer" in can %}
+                    <form method="post"
+                          action="{% url 'customers:delete_contact' customer.slug contact.pk %}"
+                          onsubmit="return confirm('Remove {{ contact.full_name }}?')">
+                      {% csrf_token %}
+                      <button class="text-xs text-status-danger hover:underline">Remove</button>
+                    </form>
+                  {% endif %}
+                </td>
+              </tr>
+            {% empty %}
+              <tr><td colspan="4" class="table-empty">No contacts recorded.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+
+        {% if "create_customer" in can %}
+          <form method="post" action="{% url 'customers:add_contact' customer.slug %}"
+                class="mt-5 border-t border-neutral-grey90 pt-5">
+            {% csrf_token %}
+            <p class="label mb-3">Add a contact</p>
+            <div class="grid gap-4 sm:grid-cols-2">
+              {% include "_partials/field.html" with field=contact_form.full_name %}
+              {% include "_partials/field.html" with field=contact_form.email %}
+              {% include "_partials/field.html" with field=contact_form.job_title %}
+              {% include "_partials/field.html" with field=contact_form.phone %}
+            </div>
+            <div class="mt-4 space-y-2">
+              {% include "_partials/field.html" with field=contact_form.is_primary %}
+              {% include "_partials/field.html" with field=contact_form.receives_reports %}
+            </div>
+            <button class="btn-primary mt-4">Add contact</button>
+          </form>
+        {% endif %}
+      </div>
+    </section>
+  </div>
+
+  {# ---- Sidebar ---- ---- #}
+  <aside class="space-y-4">
+    <section class="card p-5">
+      <h2 class="text-sm font-semibold text-neutral-grey14">Gaps outside assessed scope</h2>
+      <p class="hint">Discovered because collection is framework-agnostic.</p>
+      <div class="mt-3 flex gap-5">
+        <div>
+          <div class="text-xl font-semibold text-status-danger">
+            {{ adjacent.latent_critical }}
+          </div>
+          <div class="stat-label">Critical</div>
+        </div>
+        <div>
+          <div class="text-xl font-semibold text-status-warning">
+            {{ adjacent.latent_high }}
+          </div>
+          <div class="stat-label">High</div>
+        </div>
+        <div>
+          <div class="text-xl font-semibold text-neutral-grey26">
+            {{ adjacent.latent_total }}
+          </div>
+          <div class="stat-label">Total</div>
+        </div>
+      </div>
+      {% if adjacent.unassessed_domains %}
+        <p class="mt-3 text-xs text-neutral-grey38">
+          Never assessed: {{ adjacent.unassessed_domains|join:", " }}
+        </p>
+      {% endif %}
+    </section>
+
+    <section class="card p-5">
+      <h2 class="text-sm font-semibold text-neutral-grey14">Account</h2>
+      <dl class="mt-3 space-y-2 text-sm">
+        <div class="flex justify-between gap-3">
+          <dt class="text-neutral-grey38">Account manager</dt>
+          <dd class="text-right">{{ customer.account_manager|default:"Unassigned" }}</dd>
+        </div>
+        <div class="flex justify-between gap-3">
+          <dt class="text-neutral-grey38">Country</dt>
+          <dd class="text-right">{{ customer.country.name }}</dd>
+        </div>
+        {% if customer.parent %}
+          <div class="flex justify-between gap-3">
+            <dt class="text-neutral-grey38">Branch of</dt>
+            <dd class="text-right">
+              <a href="{% url 'customers:detail' customer.parent.slug %}"
+                 class="text-brand-70 hover:underline">{{ customer.parent.name }}</a>
+            </dd>
+          </div>
+        {% endif %}
+      </dl>
+      {% if customer.notes %}
+        <p class="mt-4 border-t border-neutral-grey90 pt-3 text-xs text-neutral-grey38">
+          {{ customer.notes|linebreaksbr }}
+        </p>
+      {% endif %}
+    </section>
+
+    {% if branches %}
+      <section class="card p-5">
+        <h2 class="text-sm font-semibold text-neutral-grey14">Branches</h2>
+        <ul class="mt-3 space-y-1 text-sm">
+          {% for branch in branches %}
+            <li>
+              <a href="{% url 'customers:detail' branch.slug %}"
+                 class="text-brand-70 hover:underline">{{ branch.name }}</a>
+            </li>
+          {% endfor %}
+        </ul>
+      </section>
+    {% endif %}
+  </aside>
+</div>
+{% endblock %}

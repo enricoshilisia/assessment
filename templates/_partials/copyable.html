@@ -1,0 +1,50 @@
+{% comment %}
+A block of text with a one-click copy button.
+
+Used for the consent link and the two role-assignment commands — the things a
+consultant pastes into an email or a customer runs verbatim. Retyping any of
+them is an error waiting to happen: a truncated consent token fails opaquely,
+and a mistyped tenant GUID assigns Reader at the wrong scope.
+
+    {% include "_partials/copyable.html" with value=consent_url %}
+    {% include "_partials/copyable.html" with value=azure_command dark=True label="PowerShell" %}
+
+The button sits in a header bar rather than floating over the text. An absolute
+overlay depends on one utility class resolving; if it does not, the button lands
+underneath the block looking broken — on a page a customer sees immediately
+after granting us directory access. A header bar degrades to a plain row.
+
+Long commands wrap rather than scroll: a customer cannot copy what they cannot
+see, and horizontal scrollbars hide the end of a command.
+
+The value is carried in a data attribute rather than read from the rendered
+text, so template indentation never reaches the clipboard.
+{% endcomment %}
+<div class="overflow-hidden rounded border {% if dark %}border-neutral-grey26{% else %}border-neutral-grey88{% endif %}">
+  <div class="flex items-center justify-between gap-2 border-b px-3 py-1.5
+              {% if dark %}border-neutral-grey26 bg-neutral-grey14{% else %}border-neutral-grey88 bg-neutral-grey96{% endif %}">
+    <span class="text-xs font-semibold {% if dark %}text-neutral-grey68{% else %}text-neutral-grey38{% endif %}">
+      {{ label|default:"" }}
+    </span>
+    <button type="button"
+            class="inline-flex shrink-0 items-center gap-1.5 rounded border px-2 py-1
+                   text-xs font-semibold transition-colors
+                   {% if dark %}border-white/20 bg-white/10 text-neutral-grey94 hover:bg-white/20
+                   {% else %}border-neutral-grey82 bg-neutral-white text-neutral-grey26 hover:bg-neutral-grey94{% endif %}"
+            data-copy="{{ value }}"
+            aria-label="Copy to clipboard">
+      <svg class="copy-icon-idle" width="13" height="13" viewBox="0 0 16 16"
+           fill="currentColor" aria-hidden="true">
+        <path d="M4 2a1.5 1.5 0 011.5-1.5h6A1.5 1.5 0 0113 2v8a1.5 1.5 0 01-1.5 1.5h-6A1.5 1.5 0 014 10V2zm1.5-.5a.5.5 0 00-.5.5v8a.5.5 0 00.5.5h6a.5.5 0 00.5-.5V2a.5.5 0 00-.5-.5h-6z"/>
+        <path d="M2 5a1.5 1.5 0 011.5-1.5v1A.5.5 0 003 5v9a.5.5 0 00.5.5h6a.5.5 0 00.5-.5h1A1.5 1.5 0 019.5 15h-6A1.5 1.5 0 012 13.5V5z"/>
+      </svg>
+      <svg class="copy-icon-done hidden" width="13" height="13" viewBox="0 0 16 16"
+           fill="currentColor" aria-hidden="true">
+        <path d="M13.5 3.5a.5.5 0 010 .7l-7 7a.5.5 0 01-.7 0l-3.3-3.3a.5.5 0 11.7-.7L6.15 10.15l6.65-6.65a.5.5 0 01.7 0z"/>
+      </svg>
+      <span class="copy-label">Copy</span>
+    </button>
+  </div>
+  <pre class="m-0 whitespace-pre-wrap break-all p-3 font-mono text-xs
+              {% if dark %}bg-neutral-grey14 text-neutral-grey94{% else %}bg-neutral-grey96 text-neutral-grey26{% endif %}">{{ value }}</pre>
+</div>

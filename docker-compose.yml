@@ -1,0 +1,114 @@
+# BUILD_PLAN §14.
+#
+#   nginx → gunicorn (Django) → PostgreSQL
+#                             → Redis → celery worker (collectors)
+#                                     → celery sidecar (PowerShell, own queue)
+#                                     → celery beat (purge, snapshots, reminders)
+#
+# The sidecar runs on its own queue from day one: retrofitting it later means
+# reworking the Compose file, the Dockerfile and the queue routing at once
+# (§9 Phase 0).
+
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-cps_assess}
+      POSTGRES_USER: ${POSTGRES_USER:-cps_assess}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-cps_assess}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+
+  redis:
+    image: redis:7-alpine
+    command: redis-server --appendonly yes
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+
+  web:
+    build: .
+    env_file: .env
+    environment:
+      DATABASE_URL: postgres://${POSTGRES_USER:-cps_assess}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-cps_assess}
+      CELERY_BROKER_URL: redis://redis:6379/0
+    volumes:
+      - media_data:/app/media
+      - static_data:/app/staticfiles
+    depends_on:
+      db: {condition: service_healthy}
+      redis: {condition: service_healthy}
+    restart: unless-stopped
+
+  # Graph and ARM collection. Concurrency is modest on purpose: both APIs
+  # rate-limit, and more parallelism buys throttling rather than speed.
+  worker:
+    build: .
+    command: celery -A config worker --loglevel=info --queues=collectors,default,reporting --concurrency=4
+    env_file: .env
+    environment:
+      DATABASE_URL: postgres://${POSTGRES_USER:-cps_assess}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-cps_assess}
+      CELERY_BROKER_URL: redis://redis:6379/0
+    volumes:
+      - media_data:/app/media
+    depends_on:
+      db: {condition: service_healthy}
+      redis: {condition: service_healthy}
+    restart: unless-stopped
+
+  # Its own queue so a hung Connect-IPPSSession cannot block Graph collection
+  # (§13.3). Concurrency 1 — the compliance endpoint tolerates one session.
+  sidecar:
+    build: .
+    command: celery -A config worker --loglevel=info --queues=sidecar --concurrency=1
+    env_file: .env
+    environment:
+      DATABASE_URL: postgres://${POSTGRES_USER:-cps_assess}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-cps_assess}
+      CELERY_BROKER_URL: redis://redis:6379/0
+    depends_on:
+      db: {condition: service_healthy}
+      redis: {condition: service_healthy}
+    restart: unless-stopped
+
+  beat:
+    build: .
+    command: celery -A config beat --loglevel=info --scheduler django_celery_beat.schedulers:DatabaseScheduler
+    env_file: .env
+    environment:
+      DATABASE_URL: postgres://${POSTGRES_USER:-cps_assess}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-cps_assess}
+      CELERY_BROKER_URL: redis://redis:6379/0
+    depends_on:
+      db: {condition: service_healthy}
+      redis: {condition: service_healthy}
+    restart: unless-stopped
+
+  nginx:
+    image: nginx:1.27-alpine
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./deploy/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+      - static_data:/app/staticfiles:ro
+      - media_data:/app/media:ro
+      - ./deploy/certs:/etc/letsencrypt:ro
+    depends_on:
+      - web
+    restart: unless-stopped
+
+volumes:
+  postgres_data:
+  redis_data:
+  media_data:
+  static_data:

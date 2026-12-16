@@ -1,0 +1,88 @@
+{% extends "base.html" %}
+{% block title %}Delete {{ customer.name }}?{% endblock %}
+
+{% block breadcrumb %}
+  <span>/</span>
+  <a href="{% url 'customers:list' %}" class="breadcrumb-link">Customers</a>
+  <span>/</span>
+  <a href="{% url 'customers:detail' customer.slug %}"
+     class="breadcrumb-link">{{ customer.name }}</a>
+  <span>/</span><span>Delete</span>
+{% endblock %}
+
+{% block content %}
+<div class="mt-3 max-w-2xl">
+  <h1 class="page-title">Delete {{ customer.name }}?</h1>
+  <p class="page-subtitle">This cannot be undone.</p>
+
+  <div class="message-bar-error mt-5">
+    <div>
+      <p class="font-semibold">
+        {{ total }} record{{ total|pluralize }} will be permanently destroyed
+      </p>
+      <p class="mt-1">
+        Deleting a customer removes the evidence behind every finding ever raised
+        for them. If this is a real customer rather than test data, deactivate
+        instead — their history stays auditable and they simply leave the active
+        lists.
+      </p>
+    </div>
+  </div>
+
+  <section class="card mt-4">
+    <h2 class="card-header">What will be removed</h2>
+    <table class="table-base">
+      <tbody>
+        {% for label, count in impact.items %}
+          <tr class="table-row">
+            <td class="table-cell text-neutral-grey38">{{ label|title }}</td>
+            <td class="table-cell text-right tabular-nums
+                       {% if count %}font-semibold text-status-danger{% else %}text-neutral-grey56{% endif %}">
+              {{ count }}
+            </td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </section>
+
+  {% if impact.reports %}
+    <div class="message-bar-warning mt-4">
+      <div>
+        <p class="font-semibold">This customer has reports</p>
+        <p class="mt-1">
+          Deletion is blocked. A report is a deliverable, and its findings must stay
+          traceable to the evidence they were drawn from. Deactivate instead.
+        </p>
+      </div>
+    </div>
+  {% endif %}
+
+  <form method="post" class="mt-5">
+    {% csrf_token %}
+    <label class="label" for="confirm_name">
+      Type <strong class="font-mono">{{ customer.name }}</strong> to confirm
+    </label>
+    <input type="text" name="confirm_name" id="confirm_name" class="field mt-1.5"
+           autocomplete="off" spellcheck="false" placeholder="{{ customer.name }}">
+    <p class="hint">Typing the name is the safeguard against deleting the wrong row.</p>
+
+    <div class="mt-5 flex items-center gap-2">
+      <button type="submit" class="btn-danger" {% if impact.reports %}disabled{% endif %}>
+        Delete permanently
+      </button>
+      <a href="{% url 'customers:detail' customer.slug %}" class="btn-secondary">Cancel</a>
+    </div>
+  </form>
+
+  <form method="post" action="{% url 'customers:deactivate' customer.slug %}"
+        class="mt-6 border-t border-neutral-grey90 pt-5">
+    {% csrf_token %}
+    <p class="text-sm font-semibold text-neutral-grey14">Deactivate instead</p>
+    <p class="hint mb-3">
+      Keeps every engagement, finding and report intact and auditable. Reversible.
+    </p>
+    <button type="submit" class="btn-secondary">Deactivate {{ customer.name }}</button>
+  </form>
+</div>
+{% endblock %}

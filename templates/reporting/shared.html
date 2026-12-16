@@ -1,0 +1,33 @@
+{% extends "base_anon.html" %}
+{% comment %}
+Public, tokenised access for a customer contact. No account, no shell.
+{% endcomment %}
+{% block title %}{{ report.reference }}{% endblock %}
+
+{% block content %}
+<div class="w-full max-w-xl card p-8 shadow-fluent-16">
+  <p class="text-xs font-semibold uppercase tracking-wide text-neutral-grey38">
+    {{ report.engagement.customer.name }}
+  </p>
+  <h1 class="mt-1 text-xl font-semibold text-neutral-grey14">
+    {{ report.engagement.title }}
+  </h1>
+  <p class="mt-1 font-mono text-xs text-neutral-grey38">{{ report.reference }}</p>
+
+  <div class="mt-6 flex flex-wrap gap-2">
+    {% if report.pdf_file %}
+      <a href="{{ report.pdf_file.url }}" class="btn-primary">Download PDF</a>
+    {% endif %}
+    {% if report.docx_file %}
+      <a href="{{ report.docx_file.url }}" class="btn-secondary">Download Word</a>
+    {% endif %}
+  </div>
+
+  <p class="mt-6 text-xs text-neutral-grey38">
+    This link expires {{ share.expires_at|date:"j F Y" }}.
+  </p>
+  <p class="mt-6 border-t border-neutral-grey90 pt-4 text-xs text-neutral-grey56">
+    This document is confidential to {{ report.engagement.customer.name }}.
+  </p>
+</div>
+{% endblock %}

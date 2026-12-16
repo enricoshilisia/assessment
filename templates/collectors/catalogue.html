@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% block title %}Collector catalogue{% endblock %}
+
+{% block content %}
+<h1 class="text-2xl font-semibold text-neutral-grey14">Collector catalogue</h1>
+<p class="mt-1 text-sm text-neutral-grey38">
+  A framework control's <code>collector_key</code> must name one of these. The payload
+  keys each returns are what scoring rule expressions read.
+</p>
+
+<div class="mt-6 overflow-hidden card">
+  <table class="table-base">
+    <thead class="table-head">
+      <tr>
+        <th class="px-4 py-3">Key</th><th class="px-4 py-3">Reads</th>
+        <th class="px-4 py-3">Service</th><th class="px-4 py-3">Tier</th>
+        <th class="px-4 py-3">Answers</th>
+      </tr>
+    </thead>
+    <tbody class="divide-y divide-neutral-grey94">
+      {% for collector in collectors %}
+        <tr>
+          <td class="px-4 py-3 font-mono text-xs">{{ collector.key }}</td>
+          <td class="px-4 py-3">
+            <div class="text-neutral-grey14">{{ collector.display_name }}</div>
+            <div class="text-xs text-neutral-grey56">{{ collector.endpoint }}</div>
+          </td>
+          <td class="px-4 py-3 text-neutral-grey38">{{ collector.service }}</td>
+          <td class="px-4 py-3 text-neutral-grey38">{{ collector.auth_tier|upper }}</td>
+          <td class="px-4 py-3 font-mono text-xs text-neutral-grey38">
+            {{ collector.answers|join:", " }}
+          </td>
+        </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}

@@ -1,0 +1,90 @@
+{% extends "base.html" %}
+{% block title %}Consent link · {{ tenant }}{% endblock %}
+
+{% block content %}
+<h1 class="text-2xl font-semibold text-neutral-grey14">Connect {{ tenant.customer.name }}</h1>
+<p class="mt-1 text-sm text-neutral-grey38">
+  {{ tenant.label }} · {{ tenant.primary_domain }} ·
+  <span class="font-mono text-xs">{{ tenant.tenant_id }}</span>
+</p>
+
+<div class="mt-8 grid gap-6 lg:grid-cols-3">
+  <div class="lg:col-span-2 space-y-6">
+
+    <section class="card-pad">
+      <h2 class="font-semibold text-neutral-grey14">1. Admin consent link</h2>
+      <p class="mt-2 text-sm text-neutral-grey38">
+        Send this to the customer's Global Administrator. It expires
+        {{ consent_request.expires_at|date:"j F Y, H:i" }} and can be used once.
+      </p>
+      <div class="mt-3">
+        {% include "_partials/copyable.html" with value=consent_url %}
+      </div>
+      <p class="hint">
+        The callback verifies both that this token is unused and that the consenting
+        tenant matches {{ tenant.tenant_id }}. Consent from any other tenant is refused,
+        not recorded.
+      </p>
+    </section>
+
+    <section class="card-pad">
+      <h2 class="font-semibold text-neutral-grey14">2. Azure resource access</h2>
+      <p class="mt-2 text-sm text-neutral-grey38">
+        Required for any landing zone or Azure assessment. Reader at
+        <strong>Tenant Root Group</strong> scope — subscription-level Reader is not
+        sufficient and yields no landing zone assessment at all.
+      </p>
+      <div class="mt-3">
+        {% include "_partials/copyable.html" with value=azure_command dark=True %}
+      </div>
+      <p class="hint">
+        A Global Administrator has no Azure resource access by default. They must first
+        enable <em>Access management for Azure resources</em> in Entra → Properties before
+        this assignment can be made.
+      </p>
+    </section>
+
+    <section class="card-pad">
+      <h2 class="font-semibold text-neutral-grey14">3. Directory role for compliance data</h2>
+      <p class="mt-2 text-sm text-neutral-grey38">
+        Global Reader on the CPS service principal. Read-only, covers the compliance
+        surface, and reads better on a security review than Compliance Administrator.
+      </p>
+      <div class="mt-3">
+        {% include "_partials/copyable.html" with value=global_reader_command dark=True %}
+      </div>
+    </section>
+  </div>
+
+  <aside class="space-y-6">
+    <section class="card-pad">
+      <h2 class="font-semibold text-neutral-grey14">Permissions requested</h2>
+      <p class="mt-2 text-xs text-neutral-grey38">
+        Read-only throughout. List these in the scoping email so nothing on the consent
+        screen is a surprise.
+      </p>
+      <ul class="mt-3 space-y-1 text-xs text-neutral-grey38">
+        {% for scope in requested_scopes %}
+          <li class="font-mono">{{ scope }}</li>
+        {% endfor %}
+      </ul>
+      <div class="mt-3">
+        {% include "_partials/copyable.html" with value=requested_scopes|join:", " %}
+      </div>
+      <p class="hint">Paste this list into the scoping email.</p>
+    </section>
+
+    <section class="card-pad">
+      <h2 class="font-semibold text-neutral-grey14">Revocation</h2>
+      <p class="mt-2 text-xs text-neutral-grey38">
+        The customer can end our access at any time by deleting the enterprise
+        application in their own tenant — without contacting CPS.
+      </p>
+    </section>
+
+    <a href="{% url 'connections:tenant_detail' tenant.pk %}" class="btn-secondary w-full">
+      Tenant connection status
+    </a>
+  </aside>
+</div>
+{% endblock %}

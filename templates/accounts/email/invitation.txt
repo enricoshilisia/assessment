@@ -1,0 +1,15 @@
+{{ invitation.invited_by }} has invited you to {{ platform_name }}.
+
+Role: {{ invitation.get_role_display }}
+
+Accept the invitation here:
+
+  {{ url }}
+
+Sign in with your CPS work account ({{ invitation.email }}). Your account is created
+on first sign-in — there is no password to set.
+
+This invitation expires on {{ invitation.expires_at|date:"j F Y" }}.
+
+--
+{{ org }}

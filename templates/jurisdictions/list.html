@@ -1,0 +1,108 @@
+{% extends "base.html" %}
+{% block title %}Regulations{% endblock %}
+
+{% block content %}
+<h1 class="text-2xl font-semibold text-neutral-grey14">Regulatory content</h1>
+<p class="mt-1 text-sm text-neutral-grey38">
+  Verify every entry against the current official text before publication. A report
+  citing a repealed provision destroys credibility with exactly the buyers this targets.
+</p>
+
+{% if stale %}
+  <section class="mt-6 card-pad border-status-warning bg-status-warning-bg">
+    <h2 class="font-semibold text-neutral-grey14">
+      Unverified for more than {{ stale_days }} days
+    </h2>
+    <ul class="mt-3 space-y-1 text-sm text-[#8a5700]">
+      {% for regulation in stale %}
+        <li>
+          {{ regulation.short_name }} ({{ regulation.country.iso2 }}) —
+          {% if regulation.last_verified %}
+            last verified {{ regulation.last_verified|date:"j M Y" }}
+          {% else %}never verified{% endif %}
+        </li>
+      {% endfor %}
+    </ul>
+  </section>
+{% endif %}
+
+{% comment %}
+Only verified requirements reach a finding. Proposed ones are suggestions that a
+law probably bears on a control; they wait here until someone checks the
+statute, writes the obligation and clears the flag in the admin.
+{% endcomment %}
+{% if requirement_rows %}
+  <section class="mt-6 card overflow-hidden">
+    <div class="px-5 py-3">
+      <h2 class="font-semibold text-neutral-grey14">Obligations mapped to controls</h2>
+      <p class="hint">
+        Proposed mappings are never applied to a report. Verify each in the admin, under
+        Jurisdiction requirements, filtered to "proposed".
+      </p>
+    </div>
+    <table class="table-base">
+      <thead class="table-head">
+        <tr>
+          <th class="px-4 py-3">Country</th>
+          <th class="px-4 py-3 text-right">Verified</th>
+          <th class="px-4 py-3 text-right">Of which mandatory</th>
+          <th class="px-4 py-3 text-right">Awaiting verification</th>
+        </tr>
+      </thead>
+      <tbody class="divide-y divide-neutral-grey94">
+        {% for row in requirement_rows %}
+          <tr>
+            <td class="px-4 py-3">{{ row.country__name }}</td>
+            <td class="px-4 py-3 text-right {% if row.verified %}text-status-success{% else %}text-neutral-grey56{% endif %}">
+              {{ row.verified }}
+            </td>
+            <td class="px-4 py-3 text-right text-neutral-grey38">{{ row.mandatory }}</td>
+            <td class="px-4 py-3 text-right">
+              {% if row.proposed %}<span class="chip-medium">{{ row.proposed }}</span>{% else %}0{% endif %}
+            </td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </section>
+{% endif %}
+
+<div class="mt-6 overflow-hidden card">
+  <table class="table-base">
+    <thead class="table-head">
+      <tr>
+        <th class="px-4 py-3">Country</th><th class="px-4 py-3">Instrument</th>
+        <th class="px-4 py-3">Domain</th><th class="px-4 py-3">Regulator</th>
+        <th class="px-4 py-3 text-right">Last verified</th>
+      </tr>
+    </thead>
+    <tbody class="divide-y divide-neutral-grey94">
+      {% for regulation in regulations %}
+        <tr>
+          <td class="px-4 py-3">{{ regulation.country.name }}</td>
+          <td class="px-4 py-3">
+            <div>{{ regulation.short_name }}</div>
+            <div class="text-xs text-neutral-grey56">{{ regulation.full_title }}</div>
+            {% if regulation.superseded_by %}
+              <span class="chip-medium">superseded</span>
+            {% endif %}
+          </td>
+          <td class="px-4 py-3 text-neutral-grey38">{{ regulation.get_domain_display }}</td>
+          <td class="px-4 py-3 text-neutral-grey38">{{ regulation.regulator|default:"—" }}</td>
+          <td class="px-4 py-3 text-right text-xs">
+            {% if regulation.is_stale %}
+              <span class="chip-medium">{{ regulation.last_verified|date:"j M Y"|default:"never" }}</span>
+            {% else %}
+              <span class="text-neutral-grey38">{{ regulation.last_verified|date:"j M Y" }}</span>
+            {% endif %}
+          </td>
+        </tr>
+      {% empty %}
+        <tr><td colspan="5" class="px-4 py-12 text-center text-neutral-grey38">
+          No regulations recorded. Run <code>manage.py seed_jurisdictions</code>.
+        </td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}

@@ -1,0 +1,91 @@
+{% comment %}
+Project list rows. Swapped by HTMX on search, so focus stays in the search box.
+
+The phase column shows six pips rather than a status word: a status field is
+only as accurate as the last person who remembered to change it, whereas the
+pips are computed from what actually exists.
+{% endcomment %}
+<section class="card overflow-hidden">
+  <div class="overflow-x-auto">
+    <table class="table-base">
+      <thead class="table-head">
+        <tr>
+          <th class="table-cell">Project</th>
+          <th class="table-cell">Customer</th>
+          <th class="table-cell w-44">Phases</th>
+          <th class="table-cell">Next</th>
+          <th class="table-cell w-24">Lead</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for row in rows %}
+          <tr class="table-row">
+            <td class="table-cell">
+              <a href="{% url 'projects:scope' row.project.reference %}"
+                 class="font-semibold text-brand-70 hover:underline">
+                {{ row.project.title }}
+              </a>
+              <div class="font-mono text-xs text-neutral-grey56">
+                {{ row.project.reference }} · {{ row.project.country.iso2 }}
+              </div>
+            </td>
+
+            <td class="table-cell">
+              <a href="{% url 'customers:detail' row.project.customer.slug %}"
+                 class="text-neutral-grey14 hover:underline">
+                {{ row.project.customer.name }}
+              </a>
+            </td>
+
+            <td class="table-cell">
+              <div class="flex items-center gap-1">
+                {% for phase in row.progress %}
+                  <a href="{% url 'projects:'|add:phase.key reference=row.project.reference %}"
+                     title="{{ phase.label }} — {{ phase.detail|default:phase.state }}"
+                     class="h-1.5 w-6 rounded-full transition-opacity hover:opacity-70
+                       {% if phase.state == 'done' %}bg-status-success
+                       {% elif phase.state == 'active' %}bg-brand-80
+                       {% elif phase.state == 'attention' %}bg-status-warning
+                       {% elif phase.state == 'blocked' %}bg-status-danger
+                       {% else %}bg-neutral-grey88{% endif %}"></a>
+                {% endfor %}
+              </div>
+              <div class="mt-1 text-xs text-neutral-grey56">
+                {{ row.progress.completed_count }}/6 complete
+              </div>
+            </td>
+
+            <td class="table-cell">
+              {% with step=row.progress.next_step %}
+                {% if step %}
+                  <span class="{% if step.state == 'blocked' %}chip-critical
+                               {% elif step.state == 'attention' %}chip-medium
+                               {% else %}chip-info{% endif %}">
+                    {{ step.label }}
+                  </span>
+                  <span class="ml-1 text-xs text-neutral-grey56">{{ step.detail }}</span>
+                {% else %}
+                  <span class="chip-ok">Delivered</span>
+                {% endif %}
+              {% endwith %}
+            </td>
+
+            <td class="table-cell text-xs text-neutral-grey38">
+              {{ row.project.lead.get_full_name|default:row.project.lead.username }}
+            </td>
+          </tr>
+        {% empty %}
+          <tr>
+            <td colspan="5" class="table-empty">
+              {% if filters.q or filters.status or filters.mine %}
+                No projects match these filters.
+              {% else %}
+                No projects yet. Create one to begin an assessment.
+              {% endif %}
+            </td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>

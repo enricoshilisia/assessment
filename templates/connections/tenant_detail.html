@@ -1,0 +1,145 @@
+{% extends "base.html" %}
+{% block title %}{{ tenant }} · Connection{% endblock %}
+
+{% block content %}
+<div class="flex items-start justify-between">
+  <div>
+    <h1 class="text-2xl font-semibold text-neutral-grey14">{{ tenant.customer.name }}</h1>
+    <p class="mt-1 text-sm text-neutral-grey38">
+      {{ tenant.label }} · {{ tenant.primary_domain }} ·
+      <span class="font-mono text-xs">{{ tenant.tenant_id }}</span>
+    </p>
+  </div>
+  <div class="flex gap-2">
+    <form method="post" action="{% url 'connections:run_health_check' tenant.pk %}">
+      {% csrf_token %}
+      <button class="btn-secondary">Run pre-flight health check</button>
+    </form>
+    {% if consent and "manage_credentials" in can %}
+      <form method="post" action="{% url 'connections:revoke_consent' tenant.pk %}"
+            onsubmit="return confirm('Mark consent revoked for this tenant?')">
+        {% csrf_token %}
+        <button class="btn-danger">Revoke consent</button>
+      </form>
+    {% endif %}
+  </div>
+</div>
+
+<div class="mt-6 card-pad">
+  {% if consent %}
+    <span class="chip-ok">Connected</span>
+    <p class="mt-3 text-sm text-neutral-grey38">
+      Consent granted {{ consent.consented_at|date:"j F Y, H:i" }}
+      {% if consent.consented_by %}by {{ consent.consented_by }}{% endif %},
+      requested by {{ consent.requested_by }}.
+    </p>
+  {% else %}
+    <span class="chip-critical">Not connected</span>
+    <p class="mt-3 text-sm text-neutral-grey38">
+      No active admin consent. Generate a consent link from the engagement page and have
+      a Global Administrator accept it. Collection cannot run until then.
+    </p>
+  {% endif %}
+</div>
+
+<section class="mt-8 card-pad">
+  <h2 class="font-semibold text-neutral-grey14">The two manual customer steps</h2>
+  <p class="hint">
+    Consent alone is not sufficient. Both assignments are made by the customer in their
+    own tenant, and both are verified by the health check below. These are deliberately
+    not automated: requesting a write scope on the consent screen would destroy the
+    read-only proposition that makes consent easy.
+  </p>
+
+  <h3 class="mt-5 text-sm font-medium text-neutral-grey26">
+    1. Azure Reader at Tenant Root Group scope
+  </h3>
+  <div class="mt-2">{% include "_partials/copyable.html" with value=azure_command dark=True %}</div>
+
+  <h3 class="mt-5 text-sm font-medium text-neutral-grey26">
+    2. Global Reader directory role on the CPS service principal
+  </h3>
+  <div class="mt-2">{% include "_partials/copyable.html" with value=global_reader_command dark=True %}</div>
+
+  <details class="mt-5">
+    <summary class="cursor-pointer text-sm text-brand-70">
+      Permissions requested on the consent screen ({{ requested_scopes|length }})
+    </summary>
+    <ul class="mt-2 grid grid-cols-2 gap-x-6 text-xs text-neutral-grey38">
+      {% for scope in requested_scopes %}<li class="font-mono">{{ scope }}</li>{% endfor %}
+    </ul>
+    <p class="hint">Read-only throughout. List these in the scoping email.</p>
+  </details>
+</section>
+
+<h2 class="mt-10 text-lg font-semibold text-neutral-grey14">Pre-flight health</h2>
+<p class="mt-1 text-sm text-neutral-grey38">
+  All three auth tiers are probed independently. A run with only Tier A available still
+  produces a valid Copilot readiness assessment — the report states which sections were
+  not assessed.
+</p>
+
+<div class="mt-4 overflow-hidden card">
+  <table class="table-base">
+    <thead class="table-head">
+      <tr>
+        <th class="px-4 py-3">Tier</th>
+        <th class="px-4 py-3">Service</th>
+        <th class="px-4 py-3">Status</th>
+        <th class="px-4 py-3">Detail</th>
+        <th class="px-4 py-3 text-right">Checked</th>
+      </tr>
+    </thead>
+    <tbody class="divide-y divide-neutral-grey94">
+      {% for check in health_checks %}
+        <tr>
+          <td class="px-4 py-3 font-medium">{{ check.get_auth_tier_display }}</td>
+          <td class="px-4 py-3 text-neutral-grey38">{{ check.service }}</td>
+          <td class="px-4 py-3">
+            {% if check.is_reachable %}
+              <span class="chip-ok">OK</span>
+              {% if check.collectors_ready %}
+                <span class="ml-1 text-xs text-neutral-grey38">
+                  {{ check.collectors_ready }} collectors ready
+                </span>
+              {% endif %}
+            {% else %}
+              <span class="chip-critical">FAIL</span>
+              {% if check.collectors_blocked %}
+                <span class="ml-1 text-xs text-neutral-grey38">
+                  {{ check.collectors_blocked }} blocked
+                </span>
+              {% endif %}
+            {% endif %}
+          </td>
+          <td class="px-4 py-3 text-xs text-neutral-grey38">
+            {{ check.message }}
+            {% if check.missing_roles %}
+              <div class="mt-1 text-status-danger">
+                Missing: {{ check.missing_roles|join:", " }}
+              </div>
+            {% endif %}
+            {% if check.remediation %}
+              <details class="mt-2">
+                <summary class="cursor-pointer text-brand-70">Remediation command</summary>
+                <div class="mt-2">
+                  {% include "_partials/copyable.html" with value=check.remediation dark=True %}
+                </div>
+              </details>
+            {% endif %}
+          </td>
+          <td class="px-4 py-3 text-right text-xs text-neutral-grey56">
+            {{ check.checked_at|date:"j M H:i" }}
+          </td>
+        </tr>
+      {% empty %}
+        <tr>
+          <td colspan="5" class="px-4 py-10 text-center text-neutral-grey38">
+            No health check has been run. Do this days before the session, not on the day.
+          </td>
+        </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}

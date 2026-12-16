@@ -1,0 +1,163 @@
+{% extends "base.html" %}
+{% block title %}Analysis · Run {{ run.pk }}{% endblock %}
+
+{% block breadcrumb %}
+  <span>/</span>
+  <a href="{% url 'collectors:run_list' %}" class="breadcrumb-link">Collection runs</a>
+  <span>/</span>
+  <a href="{% url 'collectors:run_detail' run.pk %}" class="breadcrumb-link">Run {{ run.pk }}</a>
+  <span>/</span><span>Analysis</span>
+{% endblock %}
+
+{% block content %}
+<div class="mt-3">
+  <h1 class="page-title">Analysis</h1>
+  <p class="page-subtitle">
+    {{ run.tenant.customer.name }} · {{ run.tenant.label }} ·
+    collected {{ run.finished_at|date:"j M Y, H:i" }}
+  </p>
+</div>
+
+<div class="command-bar mt-4">
+  <a href="{% url 'collectors:run_detail' run.pk %}" class="command-btn">Collector status</a>
+  <a href="{% url 'collectors:export_run_xlsx' run.pk %}" class="command-btn">
+    Export full data to Excel
+  </a>
+</div>
+
+{# Severity counts, so the shape of the estate reads at a glance. #}
+<div class="mt-5 flex flex-wrap gap-2">
+  {% with c=analysis.counts %}
+    {% if c.critical %}<span class="chip-critical">{{ c.critical }} critical</span>{% endif %}
+    {% if c.high %}<span class="chip-high">{{ c.high }} high</span>{% endif %}
+    {% if c.medium %}<span class="chip-medium">{{ c.medium }} medium</span>{% endif %}
+    {% if c.low %}<span class="chip-low">{{ c.low }} low</span>{% endif %}
+    <span class="chip-info">{{ analysis.total }} observations</span>
+  {% endwith %}
+</div>
+
+<div class="message-bar-info mt-4">
+  <div>
+    <p class="font-semibold">Observations, not findings</p>
+    <p class="mt-1">
+      Drawn directly from collected evidence for orientation. They carry no
+      framework weighting, no jurisdiction overlay and no human review, so they are
+      not a client deliverable. Score an assessment against a published framework
+      to produce findings.
+    </p>
+  </div>
+</div>
+
+{% if analysis.attention %}
+  <section class="mt-6">
+    <h2 class="text-base font-semibold text-neutral-grey14">Needs attention</h2>
+    <div class="mt-3 space-y-2">
+      {% for o in analysis.attention %}
+        <div class="card flex items-start gap-3 p-4">
+          <span class="chip-{{ o.severity }} shrink-0">{{ o.get_severity_display|default:o.severity }}</span>
+          <div class="min-w-0">
+            <p class="font-semibold text-neutral-grey14">
+              {{ o.label }}: <span class="font-mono">{{ o.value }}</span>
+            </p>
+            <p class="mt-0.5 text-sm text-neutral-grey38">{{ o.note }}</p>
+            {% if o.detail %}
+              <ul class="mt-2 space-y-0.5 font-mono text-xs text-neutral-grey38">
+                {% for line in o.detail %}<li>{{ line }}</li>{% endfor %}
+              </ul>
+            {% endif %}
+            <p class="mt-1 font-mono text-xs text-neutral-grey56">{{ o.collector }}</p>
+          </div>
+        </div>
+      {% endfor %}
+    </div>
+  </section>
+{% endif %}
+
+{% for group in analysis.groups %}
+  <section class="mt-6">
+    <h2 class="text-base font-semibold text-neutral-grey14">{{ group.title }}</h2>
+    <div class="card mt-3 overflow-hidden">
+      <div class="overflow-x-auto">
+        <table class="table-base">
+          <thead class="table-head">
+            <tr>
+              <th class="table-cell w-56">Observation</th>
+              <th class="table-cell w-40">Value</th>
+              <th class="table-cell">What it means</th>
+              <th class="table-cell w-48">Source</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for o in group.observations %}
+              <tr class="table-row">
+                <td class="table-cell">
+                  <span class="chip-{{ o.severity }}">{{ o.label }}</span>
+                </td>
+                <td class="table-cell font-mono font-semibold text-neutral-grey14">
+                  {{ o.value }}
+                </td>
+                <td class="table-cell text-neutral-grey38">
+                  {{ o.note }}
+                  {% if o.detail %}
+                    <details class="mt-1">
+                      <summary class="cursor-pointer text-xs text-brand-70">
+                        {{ o.detail|length }} affected
+                      </summary>
+                      <ul class="mt-1 space-y-0.5 font-mono text-xs">
+                        {% for line in o.detail %}<li>{{ line }}</li>{% endfor %}
+                      </ul>
+                    </details>
+                  {% endif %}
+                </td>
+                <td class="table-cell font-mono text-xs text-neutral-grey56">
+                  {{ o.collector }}
+                </td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+{% empty %}
+  <div class="card-pad mt-6 text-center text-neutral-grey38">
+    No observations — no collector returned a payload this analysis understands.
+  </div>
+{% endfor %}
+
+{% if unavailable %}
+  <section class="mt-8">
+    <h2 class="text-base font-semibold text-neutral-grey14">Not assessed</h2>
+    <p class="mt-1 text-sm text-neutral-grey38">
+      These collectors did not run, so anything they would have answered is absent
+      above — not a clean result.
+    </p>
+    <div class="card mt-3 overflow-hidden">
+      <table class="table-base">
+        <thead class="table-head">
+          <tr>
+            <th class="table-cell">Collector</th>
+            <th class="table-cell">Status</th>
+            <th class="table-cell">Reason</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for result in unavailable %}
+            <tr class="table-row">
+              <td class="table-cell font-mono text-xs">{{ result.collector_key }}</td>
+              <td class="table-cell">
+                <span class="chip-{% if result.status == 'unauthorised' %}critical{% else %}info{% endif %}">
+                  {{ result.get_status_display }}
+                </span>
+              </td>
+              <td class="table-cell text-xs text-neutral-grey38">
+                {{ result.error_detail|truncatechars:200 }}
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,306 @@
+{% load static %}<!DOCTYPE html>
+<html lang="en" class="h-full">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}{{ PLATFORM_NAME }}{% endblock %}</title>
+  {# Compiled by the Tailwind CLI: npm run build:css (see package.json). #}
+  <link rel="stylesheet" href="{% static 'css/app.css' %}">
+  <script src="{% static 'vendor/htmx.min.js' %}" defer></script>
+  {% block head %}{% endblock %}
+</head>
+<body class="h-full" hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'>
+
+{% if user.is_authenticated %}
+<div class="flex h-screen flex-col overflow-hidden">
+
+  {# ===================== Command header ===================== #}
+  <header class="shell-header shrink-0">
+    <button type="button" class="shell-header-btn" data-nav-toggle
+            aria-label="Toggle navigation">
+      <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+        <path d="M1.5 3h13a.5.5 0 010 1h-13a.5.5 0 010-1zm0 4.5h13a.5.5 0 010 1h-13a.5.5 0 010-1zm0 4.5h13a.5.5 0 010 1h-13a.5.5 0 010-1z"/>
+      </svg>
+    </button>
+
+    <a href="{% url 'analytics:dashboard' %}"
+       class="flex items-center gap-2 px-1 text-sm font-semibold whitespace-nowrap">
+      <svg width="18" height="18" viewBox="0 0 23 23" aria-hidden="true">
+        <rect x="1"  y="1"  width="10" height="10" fill="#f25022"/>
+        <rect x="12" y="1"  width="10" height="10" fill="#7fba00"/>
+        <rect x="1"  y="12" width="10" height="10" fill="#00a4ef"/>
+        <rect x="12" y="12" width="10" height="10" fill="#ffb900"/>
+      </svg>
+      <span class="hidden sm:inline">{{ PLATFORM_NAME }}</span>
+    </a>
+
+    <div class="mx-auto hidden max-w-xl flex-1 px-4 md:block">
+      <form action="{% url 'customers:list' %}" method="get">
+        <input type="search" name="q" class="shell-search"
+               placeholder="Search customers, engagements and reports">
+      </form>
+    </div>
+
+    <div class="ml-auto flex items-center gap-1">
+      {% if "read_audit_log" in can %}
+        <a href="{% url 'audit:log' %}" class="shell-header-btn" title="Audit log">
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+            <path d="M3 1.5h6.3L13 5.2V14a.5.5 0 01-.5.5h-9A.5.5 0 013 14V2a.5.5 0 010-.5zm.5 1v11h8V6H9a.5.5 0 01-.5-.5V2.5h-5zm6 .7v1.8h1.8L9.5 3.2zM5 8h6v1H5V8zm0 2.5h6v1H5v-1z"/>
+          </svg>
+        </a>
+      {% endif %}
+      <a href="{% url 'accounts:profile' %}" class="shell-header-btn" title="Your profile">
+        <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+          <path d="M8 8a3 3 0 100-6 3 3 0 000 6zm0 1c-2.7 0-5 1.4-5 3.2V14h10v-1.8C13 10.4 10.7 9 8 9z"/>
+        </svg>
+      </a>
+      <div class="ml-1 hidden items-center gap-2 pl-2 lg:flex">
+        <div class="text-right leading-tight">
+          <div class="text-xs font-semibold">{{ user.full_name|default:user.username }}</div>
+          <div class="text-[11px] text-white/60">{{ user.get_role_display }}</div>
+        </div>
+        <div class="flex h-8 w-8 items-center justify-center rounded-full
+                    bg-brand-80 text-xs font-semibold">
+          {{ user.first_name|first|upper }}{{ user.last_name|first|upper|default:"" }}
+        </div>
+      </div>
+      <form method="post" action="{% url 'accounts:logout' %}" class="ml-1">
+        {% csrf_token %}
+        <button type="submit" class="shell-header-btn" title="Sign out">
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+            <path d="M6 2.5A.5.5 0 016.5 2H12a1.5 1.5 0 011.5 1.5v9A1.5 1.5 0 0112 14H6.5a.5.5 0 010-1H12a.5.5 0 00.5-.5v-9A.5.5 0 0012 3H6.5a.5.5 0 01-.5-.5zM8.15 5.15a.5.5 0 01.7 0l2.5 2.5a.5.5 0 010 .7l-2.5 2.5a.5.5 0 01-.7-.7L9.79 8.5H2.5a.5.5 0 010-1h7.29L8.15 5.85a.5.5 0 010-.7z"/>
+          </svg>
+        </button>
+      </form>
+    </div>
+  </header>
+
+  <div class="flex flex-1 overflow-hidden">
+
+    {# ===================== Navigation rail ===================== #}
+    <nav class="nav-rail overflow-y-auto py-2" data-nav aria-label="Primary">
+
+      <a href="{% url 'analytics:dashboard' %}"
+         class="{% if nav_section == 'dashboard' %}nav-item-active{% else %}nav-item{% endif %}">
+        <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+          <path d="M7.7 1.6a.5.5 0 01.6 0l6 4.8a.5.5 0 01.2.4V14a.5.5 0 01-.5.5h-4a.5.5 0 01-.5-.5v-3.5h-2V14a.5.5 0 01-.5.5H3a.5.5 0 01-.5-.5V6.8a.5.5 0 01.2-.4l6-4.8z"/>
+        </svg>
+        Overview
+      </a>
+
+      {% if "create_engagement" in can %}
+        <a href="{% url 'engagements:quick_start' %}"
+           class="mx-2 mt-2 flex items-center justify-center gap-2 rounded bg-brand-80
+                  px-3 py-2 text-sm font-semibold text-white transition-colors
+                  hover:bg-brand-70">
+          <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+            <path d="M8 2a.5.5 0 01.5.5v5h5a.5.5 0 010 1h-5v5a.5.5 0 01-1 0v-5h-5a.5.5 0 010-1h5v-5A.5.5 0 018 2z"/>
+          </svg>
+          Start an assessment
+        </a>
+      {% endif %}
+
+      {# --- Customers --- #}
+      <details class="mt-1" data-nav-group="customers" open>
+        <summary class="nav-group-label">
+          <svg width="10" height="10" viewBox="0 0 10 10" fill="currentColor"
+               class="transition-transform" aria-hidden="true">
+            <path d="M3 1l4 4-4 4z"/>
+          </svg>
+          Customers
+        </summary>
+        <div class="mt-0.5">
+          <a href="{% url 'customers:list' %}"
+             class="{% if nav_item == 'customers' %}nav-item-active{% else %}nav-item{% endif %} pl-9">
+            All customers
+          </a>
+          <a href="{% url 'analytics:connection_health' %}"
+             class="{% if nav_item == 'connection_health' %}nav-item-active{% else %}nav-item{% endif %} pl-9">
+            Connection health
+          </a>
+        </div>
+      </details>
+
+      {# --- Projects --- #}
+      {# "Project" in the UI, Engagement in the database: renaming the model #}
+      {# would be a large migration for no functional gain. #}
+      <details class="mt-1" data-nav-group="projects" open>
+        <summary class="nav-group-label">
+          <svg width="10" height="10" viewBox="0 0 10 10" fill="currentColor"
+               class="transition-transform" aria-hidden="true">
+            <path d="M3 1l4 4-4 4z"/>
+          </svg>
+          Projects
+        </summary>
+        <div class="mt-0.5">
+          <a href="{% url 'engagements:list' %}"
+             class="{% if nav_item == 'projects' %}nav-item-active{% else %}nav-item{% endif %} pl-9">
+            All projects
+          </a>
+          <a href="{% url 'collectors:run_list' %}"
+             class="{% if nav_item == 'runs' %}nav-item-active{% else %}nav-item{% endif %} pl-9">
+            Collection runs
+          </a>
+          <a href="{% url 'collectors:catalogue' %}"
+             class="{% if nav_item == 'catalogue' %}nav-item-active{% else %}nav-item{% endif %} pl-9">
+            Collector catalogue
+          </a>
+        </div>
+      </details>
+
+      {# --- Assessment --- #}
+      <details class="mt-1" data-nav-group="assessment" open>
+        <summary class="nav-group-label">
+          <svg width="10" height="10" viewBox="0 0 10 10" fill="currentColor"
+               class="transition-transform" aria-hidden="true">
+            <path d="M3 1l4 4-4 4z"/>
+          </svg>
+          Assessment
+        </summary>
+        <div class="mt-0.5">
+          <a href="{% url 'findings:list' %}"
+             class="{% if nav_item == 'findings' %}nav-item-active{% else %}nav-item{% endif %} pl-9">
+            Findings
+          </a>
+          <a href="{% url 'findings:latent_list' %}"
+             class="{% if nav_item == 'latent' %}nav-item-active{% else %}nav-item{% endif %} pl-9">
+            Latent findings
+          </a>
+          <a href="{% url 'reporting:list' %}"
+             class="{% if nav_item == 'reports' %}nav-item-active{% else %}nav-item{% endif %} pl-9">
+            Reports
+          </a>
+        </div>
+      </details>
+
+      {# Usage and licensing is deliberately NOT here: a licence position #}
+      {# belongs to one project, not to a global cross-customer list. It lives #}
+      {# on the project's Usage tab. #}
+
+      {# --- Content --- #}
+      <details class="mt-1" data-nav-group="content" open>
+        <summary class="nav-group-label">
+          <svg width="10" height="10" viewBox="0 0 10 10" fill="currentColor"
+               class="transition-transform" aria-hidden="true">
+            <path d="M3 1l4 4-4 4z"/>
+          </svg>
+          Content
+        </summary>
+        <div class="mt-0.5">
+          <a href="{% url 'catalog:list' %}"
+             class="{% if nav_item == 'frameworks' %}nav-item-active{% else %}nav-item{% endif %} pl-9">
+            Frameworks
+          </a>
+          <a href="{% url 'taxonomy:list' %}"
+             class="{% if nav_item == 'taxonomy' %}nav-item-active{% else %}nav-item{% endif %} pl-9">
+            Canonical taxonomy
+          </a>
+          <a href="{% url 'jurisdictions:list' %}"
+             class="{% if nav_item == 'regulations' %}nav-item-active{% else %}nav-item{% endif %} pl-9">
+            Regulations
+          </a>
+        </div>
+      </details>
+
+      {# --- Manage --- #}
+      {% if "invite_users" in can or "read_audit_log" in can %}
+      <details class="mt-1" data-nav-group="manage" open>
+        <summary class="nav-group-label">
+          <svg width="10" height="10" viewBox="0 0 10 10" fill="currentColor"
+               class="transition-transform" aria-hidden="true">
+            <path d="M3 1l4 4-4 4z"/>
+          </svg>
+          Manage
+        </summary>
+        <div class="mt-0.5">
+          {% if "invite_users" in can %}
+            <a href="{% url 'accounts:user_list' %}"
+               class="{% if nav_item == 'users' %}nav-item-active{% else %}nav-item{% endif %} pl-9">
+              Users and roles
+            </a>
+          {% endif %}
+          {% if "read_audit_log" in can %}
+            <a href="{% url 'audit:log' %}"
+               class="{% if nav_item == 'audit' %}nav-item-active{% else %}nav-item{% endif %} pl-9">
+              Audit log
+            </a>
+          {% endif %}
+          <a href="/admin/" class="nav-item pl-9">Django admin</a>
+        </div>
+      </details>
+      {% endif %}
+    </nav>
+
+    {# ===================== Content ===================== #}
+    <main class="flex-1 overflow-y-auto">
+      <div class="mx-auto max-w-[1600px] px-6 py-4">
+
+        <nav class="breadcrumb" aria-label="Breadcrumb">
+          <a href="{% url 'analytics:dashboard' %}" class="breadcrumb-link">Home</a>
+          {% block breadcrumb %}{% endblock %}
+        </nav>
+
+        {% if messages %}
+          <div class="mt-3 space-y-2">
+            {% for message in messages %}
+              <div class="{% if message.tags == 'error' %}message-bar-error
+                          {% elif message.tags == 'warning' %}message-bar-warning
+                          {% elif message.tags == 'success' %}message-bar-success
+                          {% else %}message-bar-info{% endif %}">
+                <span>{{ message }}</span>
+              </div>
+            {% endfor %}
+          </div>
+        {% endif %}
+
+        {% block content %}{% endblock %}
+
+        <footer class="mt-10 border-t border-neutral-grey90 pt-4 pb-6
+                       text-xs text-neutral-grey56">
+          {{ PLATFORM_ORG }} · Assessment output is confidential to the client it
+          describes.
+        </footer>
+      </div>
+    </main>
+  </div>
+</div>
+
+<script>
+  // Collapse the rail to nothing on the hamburger, and remember the choice.
+  // Entra collapses to an icon rail; with a text-only tree, hiding it entirely
+  // is the honest equivalent and keeps the markup simple.
+  (function () {
+    var rail = document.querySelector('[data-nav]');
+    var toggle = document.querySelector('[data-nav-toggle]');
+    if (!rail || !toggle) return;
+
+    function apply(hidden) {
+      rail.classList.toggle('hidden', hidden);
+      toggle.setAttribute('aria-expanded', String(!hidden));
+    }
+    apply(localStorage.getItem('navHidden') === '1');
+
+    toggle.addEventListener('click', function () {
+      var hidden = !rail.classList.contains('hidden');
+      apply(hidden);
+      localStorage.setItem('navHidden', hidden ? '1' : '0');
+    });
+
+    // Persist which nav groups are expanded, so the tree survives navigation.
+    document.querySelectorAll('[data-nav-group]').forEach(function (group) {
+      var key = 'navGroup:' + group.dataset.navGroup;
+      var stored = localStorage.getItem(key);
+      if (stored !== null) group.open = stored === '1';
+      group.addEventListener('toggle', function () {
+        localStorage.setItem(key, group.open ? '1' : '0');
+      });
+    });
+  })();
+</script>
+
+{% include "_partials/copy_script.html" %}
+
+{% endif %}
+
+</body>
+</html>

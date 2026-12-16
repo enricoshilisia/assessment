@@ -1,0 +1,107 @@
+{% comment %}
+Findings for the selected framework, in review order: failures first by
+severity, then items for consultant review, then gaps, then passes.
+
+Provenance is a column, not a footnote: verified / stated / inferred is exactly
+what a bank's internal audit function asks about (rule 2). Result shows the
+severity of a failure, or the status of anything that is not one.
+{% endcomment %}
+<section class="card overflow-hidden">
+  <div class="overflow-x-auto">
+    <table class="table-base">
+      <thead class="table-head">
+        <tr>
+          <th class="table-cell w-28">Result</th>
+          <th class="table-cell">Finding</th>
+          <th class="table-cell w-28">Pillar</th>
+          <th class="table-cell w-24">Provenance</th>
+          <th class="table-cell w-20 text-right">Priority</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for finding in findings %}
+          <tr class="table-row">
+            <td class="table-cell">
+              <span class="{{ finding.status_chip }}">{{ finding.status_label }}</span>
+              {% if finding.is_blocking %}
+                <span class="mt-1 block text-[10px] font-semibold uppercase text-status-danger"
+                      title="Caps its pillar at Not ready regardless of other scores">
+                  blocking
+                </span>
+              {% endif %}
+              {% if finding.is_quick_win %}
+                <span class="mt-1 block text-[10px] font-semibold uppercase text-status-success"
+                      title="High risk, low cost, low user impact">
+                  quick win
+                </span>
+              {% endif %}
+            </td>
+            <td class="table-cell">
+              <div class="font-semibold text-neutral-grey14">{{ finding.title }}</div>
+              <div class="mt-0.5 font-mono text-xs text-neutral-grey56">
+                {{ finding.control.code }}
+                {% if finding.canonical_control %}
+                  · {{ finding.canonical_control.code }}
+                {% endif %}
+                {% if finding.control.external_reference %}
+                  · {{ finding.control.external_reference }}
+                {% endif %}
+              </div>
+              {% if finding.observation %}
+                <div class="mt-1 max-w-2xl text-xs text-neutral-grey38">
+                  {{ finding.observation|truncatechars:220 }}
+                </div>
+              {% endif %}
+              {% if finding.status == "failed" and finding.user_impact %}
+                <div class="mt-1 text-xs text-neutral-grey56">
+                  User impact of fixing: {{ finding.get_user_impact_display|lower }}
+                  {% if finding.control.implementation_cost %}
+                    · effort {{ finding.control.get_implementation_cost_display|lower }}
+                  {% endif %}
+                </div>
+              {% endif %}
+              {% if finding.jurisdiction_note %}
+                <div class="mt-1 max-w-2xl text-xs text-status-warning">
+                  {{ finding.jurisdiction_note|truncatechars:180 }}
+                </div>
+              {% endif %}
+            </td>
+            <td class="table-cell text-xs text-neutral-grey38">
+              {{ finding.control.pillar.name }}
+            </td>
+            <td class="table-cell">
+              {% if finding.provenance == "verified" %}
+                <span class="chip-ok" title="Read from an API">Verified</span>
+              {% elif finding.provenance == "stated" %}
+                <span class="chip-medium" title="Entered by a consultant">Stated</span>
+              {% else %}
+                <span class="chip-info" title="Derived from multiple API facts">Inferred</span>
+              {% endif %}
+            </td>
+            <td class="table-cell text-right text-xs text-neutral-grey38">
+              {% if finding.status == "failed" %}{{ finding.get_priority_display }}{% else %}—{% endif %}
+            </td>
+          </tr>
+        {% empty %}
+          <tr>
+            <td colspan="5" class="table-empty">
+              {% if severity_filter or status_filter or pillar_filter %}
+                No findings match this filter.
+              {% else %}
+                No findings yet. Score the assessment once collection has finished.
+              {% endif %}
+            </td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+
+  {% if finding_total > findings|length %}
+    <div class="border-t border-neutral-grey92 px-5 py-2.5 text-xs text-neutral-grey56">
+      Showing {{ findings|length }} of {{ finding_total }}.
+      <a href="{% url 'findings:list' %}?assessment={{ active_assessment.pk }}{% if status_filter %}&status={{ status_filter }}{% endif %}"
+         class="text-brand-70 hover:underline">See all →</a>
+    </div>
+  {% endif %}
+</section>

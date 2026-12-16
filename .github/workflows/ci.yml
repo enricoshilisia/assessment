@@ -1,0 +1,110 @@
+# BUILD_PLAN §9 Phase 0: ruff, format check, test, build.
+
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  lint-and-test:
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: cps_assess_test
+          POSTGRES_USER: cps_assess
+          POSTGRES_PASSWORD: postgres
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+        ports: ["5432:5432"]
+
+      redis:
+        image: redis:7
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+        ports: ["6379:6379"]
+
+    steps:
+      - uses: actions/checkout@v4
+
+      # 3.12 per BUILD_PLAN §3 — matches the Microsoft Graph SDK requirements.
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e ".[postgres,collectors,dev]"
+
+      - name: Lint
+        run: ruff check .
+
+      - name: Format check
+        run: ruff format --check .
+
+      - name: Check for missing migrations
+        run: python manage.py makemigrations --check --dry-run
+        env:
+          DJANGO_SETTINGS_MODULE: config.settings.dev
+
+      - name: Test
+        run: pytest --cov=apps --cov-report=term-missing
+        env:
+          DJANGO_SETTINGS_MODULE: config.settings.dev
+          DATABASE_URL: postgres://cps_assess:postgres@localhost:5432/cps_assess_test
+          CELERY_BROKER_URL: redis://localhost:6379/0
+          SECRET_KEY: ci-only-not-a-real-key-0123456789abcdef
+
+      # Frameworks live in git as YAML (§16). A malformed file must fail here,
+      # not when a consultant tries to import it mid-engagement.
+      - name: Validate framework YAML
+        run: |
+          python manage.py seed_taxonomy
+          for f in frameworks/*.yaml; do
+            python manage.py import_framework "$f" --overwrite
+          done
+        env:
+          DJANGO_SETTINGS_MODULE: config.settings.dev
+          DATABASE_URL: postgres://cps_assess:postgres@localhost:5432/cps_assess_test
+          SECRET_KEY: ci-only-not-a-real-key-0123456789abcdef
+
+  build-image:
+    runs-on: ubuntu-latest
+    needs: lint-and-test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: false
+          tags: cps-assess:${{ github.sha }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+  css:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - run: npm ci
+      # The committed bundle must match the source, or a template class silently
+      # renders unstyled in production.
+      - run: npm run build:css
+      - name: Fail if the committed CSS bundle is stale
+        run: git diff --exit-code static/css/app.css

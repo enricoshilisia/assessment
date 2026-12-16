@@ -1,0 +1,60 @@
+{% extends "base_anon.html" %}
+{% block title %}Sign in · {{ PLATFORM_NAME }}{% endblock %}
+
+{% block content %}
+<div class="w-full max-w-md card p-8 shadow-fluent-16">
+
+  <div class="flex items-center gap-3">
+    <svg width="28" height="28" viewBox="0 0 23 23" aria-hidden="true">
+      <rect x="1"  y="1"  width="10" height="10" fill="#f25022"/>
+      <rect x="12" y="1"  width="10" height="10" fill="#7fba00"/>
+      <rect x="1"  y="12" width="10" height="10" fill="#00a4ef"/>
+      <rect x="12" y="12" width="10" height="10" fill="#ffb900"/>
+    </svg>
+    <div>
+      <h1 class="text-lg font-semibold text-neutral-grey14">{{ PLATFORM_NAME }}</h1>
+      <p class="text-xs text-neutral-grey38">{{ PLATFORM_ORG }}</p>
+    </div>
+  </div>
+
+  {% if sso_configured %}
+    <p class="mt-6 text-sm text-neutral-grey38">
+      Sign in with your CPS work account to continue.
+    </p>
+
+    <a href="{{ sso_url }}"
+       class="mt-5 flex w-full items-center justify-center gap-3 rounded border
+              border-neutral-grey82 bg-neutral-white px-4 py-3 text-sm font-semibold
+              text-neutral-grey14 transition-colors hover:bg-neutral-grey94">
+      <svg width="18" height="18" viewBox="0 0 23 23" aria-hidden="true">
+        <rect x="1"  y="1"  width="10" height="10" fill="#f25022"/>
+        <rect x="12" y="1"  width="10" height="10" fill="#7fba00"/>
+        <rect x="1"  y="12" width="10" height="10" fill="#00a4ef"/>
+        <rect x="12" y="12" width="10" height="10" fill="#ffb900"/>
+      </svg>
+      Sign in with Microsoft
+    </a>
+
+    <p class="mt-5 border-t border-neutral-grey90 pt-4 text-xs text-neutral-grey56">
+      Accounts are created by invitation only. If you have not been invited, sign-in
+      will be refused — ask a Platform Administrator to invite your work address.
+    </p>
+  {% else %}
+    <div class="mt-6 message-bar-warning">
+      <div>
+        <p class="font-semibold">Microsoft sign-in is not configured yet.</p>
+        <p class="mt-2">
+          Set <code class="font-mono">OIDC_RP_CLIENT_ID</code>,
+          <code class="font-mono">OIDC_RP_CLIENT_SECRET</code> and
+          <code class="font-mono">OIDC_TENANT_ID</code> in <code class="font-mono">.env</code>.
+        </p>
+        <p class="mt-2">
+          Until then use the break-glass path: a superuser created with
+          <code class="font-mono">manage.py createsuperuser</code> can sign in at
+          <a href="/admin/" class="text-brand-70 underline">/admin/</a>.
+        </p>
+      </div>
+    </div>
+  {% endif %}
+</div>
+{% endblock %}

@@ -1,0 +1,189 @@
+{% extends "base.html" %}
+{% block title %}Overview · {{ PLATFORM_NAME }}{% endblock %}
+
+{% block breadcrumb %}
+  <span>/</span><span>Overview</span>
+{% endblock %}
+
+{% block content %}
+<div class="mt-3 flex flex-wrap items-start justify-between gap-4">
+  <div>
+    <h1 class="page-title">Overview</h1>
+    <p class="page-subtitle">
+      Portfolio position across every customer and framework CPS has assessed.
+    </p>
+  </div>
+</div>
+
+<div class="command-bar mt-4">
+  {% if "create_engagement" in can %}
+    {% comment %}
+    The one-step path. Customer, tenant, engagement and assessment together —
+    the granular pages are for the cases that genuinely need them.
+    {% endcomment %}
+    <a href="{% url 'engagements:quick_start' %}" class="command-btn-primary">
+      <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+        <path d="M8 2a.5.5 0 01.5.5v5h5a.5.5 0 010 1h-5v5a.5.5 0 01-1 0v-5h-5a.5.5 0 010-1h5v-5A.5.5 0 018 2z"/>
+      </svg>
+      Start an assessment
+    </a>
+  {% endif %}
+  {% if "create_customer" in can %}
+    <a href="{% url 'customers:create' %}" class="command-btn">New customer</a>
+  {% endif %}
+  <a href="{% url 'analytics:connection_health' %}" class="command-btn">
+    <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+      <path d="M8 1.5a6.5 6.5 0 100 13 6.5 6.5 0 000-13zM2.5 8a5.5 5.5 0 1111 0 5.5 5.5 0 01-11 0zm3 0a.5.5 0 01.5-.5h1.2l.85-1.7a.5.5 0 01.9 0l1.2 2.4.35-.7a.5.5 0 01.45-.28H12a.5.5 0 010 1h-.75l-.85 1.7a.5.5 0 01-.9 0L8.3 7.52l-.35.7A.5.5 0 017.5 8.5H6a.5.5 0 01-.5-.5z"/>
+    </svg>
+    Connection health
+  </a>
+  <a href="{% url 'collectors:run_list' %}" class="command-btn">
+    <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+      <path d="M8 2.5a5.5 5.5 0 104.9 3 .5.5 0 01.9-.44A6.5 6.5 0 118 1.5a.5.5 0 010 1z"/>
+      <path d="M8 4a.5.5 0 01.5.5v3.2l2.1 1.25a.5.5 0 01-.5.86l-2.35-1.4A.5.5 0 017.5 8V4.5A.5.5 0 018 4z"/>
+    </svg>
+    Collection runs
+  </a>
+</div>
+
+{# ---------------- Stat tiles ---------------- #}
+<div class="mt-5 grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
+  {% with o=overview %}
+    <a href="{% url 'customers:list' %}" class="stat-tile hover:border-brand-80">
+      <div class="stat-value">{{ o.customers_total }}</div>
+      <div class="stat-label">Customers</div>
+    </a>
+    <div class="stat-tile">
+      <div class="stat-value">{{ o.customers_assessed }}</div>
+      <div class="stat-label">Assessed at least once</div>
+    </div>
+    <a href="{% url 'engagements:list' %}" class="stat-tile hover:border-brand-80">
+      <div class="stat-value">{{ o.engagements_active }}</div>
+      <div class="stat-label">Active engagements</div>
+    </a>
+    <div class="stat-tile">
+      <div class="stat-value">{{ o.assessments_completed }}</div>
+      <div class="stat-label">Assessments complete</div>
+    </div>
+    <a href="{% url 'reporting:list' %}?status=in_review" class="stat-tile hover:border-brand-80">
+      <div class="stat-value {% if o.reports_awaiting_approval %}text-status-warning{% endif %}">
+        {{ o.reports_awaiting_approval }}
+      </div>
+      <div class="stat-label">Reports awaiting approval</div>
+    </a>
+    <a href="{% url 'findings:list' %}?severity=critical&open_only=1"
+       class="stat-tile hover:border-brand-80">
+      <div class="stat-value {% if o.open_critical_findings %}text-status-danger{% endif %}">
+        {{ o.open_critical_findings }}
+      </div>
+      <div class="stat-label">Open critical findings</div>
+    </a>
+  {% endwith %}
+</div>
+
+{# ---------------- Gap prevalence ---------------- #}
+<section class="mt-8">
+  <div class="flex flex-wrap items-end justify-between gap-3">
+    <div>
+      <h2 class="text-base font-semibold text-neutral-grey14">
+        Cross-customer gap prevalence
+      </h2>
+      <p class="mt-0.5 text-xs text-neutral-grey38">
+        Share of assessed customers failing each canonical control, worst first.
+      </p>
+    </div>
+
+    <form method="get" class="flex flex-wrap items-end gap-2">
+      <div>
+        <label class="sr-only" for="f-country">Country</label>
+        <select id="f-country" name="country" class="field w-40">
+          <option value="">All countries</option>
+          {% for country in countries %}
+            <option value="{{ country.iso2 }}"
+              {% if filters.country == country.iso2 %}selected{% endif %}>
+              {{ country.name }}
+            </option>
+          {% endfor %}
+        </select>
+      </div>
+      <div>
+        <label class="sr-only" for="f-industry">Industry</label>
+        <select id="f-industry" name="industry" class="field w-40">
+          <option value="">All industries</option>
+          {% for industry in industries %}
+            <option value="{{ industry.slug }}"
+              {% if filters.industry == industry.slug %}selected{% endif %}>
+              {{ industry.name }}
+            </option>
+          {% endfor %}
+        </select>
+      </div>
+      <button class="btn-secondary">Apply</button>
+    </form>
+  </div>
+
+  <div class="card mt-3 overflow-hidden">
+    <div class="overflow-x-auto">
+      <table class="table-base">
+        <thead class="table-head">
+          <tr>
+            <th class="table-cell">Canonical control</th>
+            <th class="table-cell">Domain</th>
+            <th class="table-cell text-right">Failing</th>
+            <th class="table-cell text-right">Assessed</th>
+            <th class="table-cell text-right">Prevalence</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for gap in gaps %}
+            <tr class="table-row">
+              <td class="table-cell">
+                <div class="font-mono text-xs text-neutral-grey38">{{ gap.code }}</div>
+                <div class="text-neutral-grey14">{{ gap.name }}</div>
+              </td>
+              <td class="table-cell">
+                <span class="chip-info">{{ gap.domain }}</span>
+              </td>
+              <td class="table-cell text-right tabular-nums">{{ gap.failing_customers }}</td>
+              <td class="table-cell text-right tabular-nums text-neutral-grey38">
+                {{ gap.assessed_customers }}
+              </td>
+              <td class="table-cell text-right">
+                {% if gap.prevalence_pct >= 60 %}
+                  <span class="chip-critical">{{ gap.prevalence_pct }}%</span>
+                {% elif gap.prevalence_pct >= 30 %}
+                  <span class="chip-medium">{{ gap.prevalence_pct }}%</span>
+                {% else %}
+                  <span class="chip-ok">{{ gap.prevalence_pct }}%</span>
+                {% endif %}
+              </td>
+            </tr>
+          {% empty %}
+            <tr>
+              <td colspan="5" class="table-empty">
+                <div class="mx-auto max-w-md">
+                  <p class="font-semibold text-neutral-grey26">No completed assessments yet</p>
+                  <p class="mt-1">
+                    Gap prevalence appears once an assessment has been scored and its
+                    controls mapped to the canonical taxonomy.
+                  </p>
+                  {% if "create_customer" in can %}
+                    <a href="{% url 'customers:create' %}" class="btn-primary mt-4">
+                      Add your first customer
+                    </a>
+                  {% endif %}
+                </div>
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <p class="mt-2 text-xs text-neutral-grey56">
+    Aggregate only. A benchmark is never displayed below a sample of five customers,
+    and n is always shown alongside it.
+  </p>
+</section>
+{% endblock %}

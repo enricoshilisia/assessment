@@ -1,0 +1,37 @@
+{% load static %}<!DOCTYPE html>
+<html lang="en" class="h-full">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}{{ PLATFORM_NAME }}{% endblock %}</title>
+  <link rel="stylesheet" href="{% static 'css/app.css' %}">
+</head>
+{% comment %}
+Signed-out pages carry no navigation: there is nothing to navigate to yet.
+The gradient mirrors the Entra sign-in surface rather than the portal shell.
+{% endcomment %}
+<body class="h-full bg-linear-to-br from-neutral-grey96 via-neutral-grey98 to-brand-160">
+
+<main class="flex min-h-screen flex-col items-center justify-center px-4 py-10">
+
+  {% if messages %}
+    <div class="mb-4 w-full max-w-md space-y-2">
+      {% for message in messages %}
+        <div class="{% if message.tags == 'error' %}message-bar-error
+                    {% elif message.tags == 'success' %}message-bar-success
+                    {% else %}message-bar-info{% endif %}">{{ message }}</div>
+      {% endfor %}
+    </div>
+  {% endif %}
+
+  {% block content %}{% endblock %}
+
+  <p class="mt-6 text-xs text-neutral-grey56">
+    {{ PLATFORM_ORG }}
+  </p>
+</main>
+
+{% include "_partials/copy_script.html" %}
+
+</body>
+</html>

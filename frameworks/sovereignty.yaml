@@ -1,0 +1,970 @@
+# CPS Digital Sovereignty Framework
+#
+# BUILD_PLAN Phase 8. Six pillars: where data lives, whose law reaches it, who
+# holds the keys, what the infrastructure depends on, whether the organisation
+# could leave, and where AI processes its data.
+#
+# Roughly 80% of a sovereignty assessment is API-observable (§1.2). The rest —
+# contracts, legal assessments, exit plans — is answered by consultant
+# assertions, recorded as "Stated" with who said it and when. An unanswered
+# assertion leaves its control "Not assessed", never passed.
+#
+# LAW IS NOT IN THIS FILE. Controls here describe technical and contractual
+# facts. What a country's statute requires of them lives in
+# JurisdictionRequirement rows, applied by the jurisdiction overlay, and only
+# once a person has verified the provision (see seed_jurisdiction_requirements).
+#
+# Vendor neutrality (§16): residency rules score Azure exactly as they would
+# score any provider. Where no in-country Azure region exists, the finding says
+# so plainly rather than softening the result.
+
+framework:
+  slug: sovereignty
+  name: CPS Digital Sovereignty Assessment
+  version: "1.0"
+  scoring_model: maturity_5
+  description: >
+    Assesses where an organisation's data is stored, replicated and processed,
+    whose law can reach it, who holds administrative and cryptographic control,
+    and whether the organisation could exit its providers — read from Microsoft
+    365, Entra ID and Azure through their APIs, with contractual facts recorded
+    by a named consultant.
+  # DRAFT — CPS to review and approve this wording before the first report.
+  report_disclosure: >
+    CPS is a Microsoft partner. This assessment examines the residency and
+    control of data held with Microsoft services, so readers should weigh that
+    relationship when considering its conclusions. Residency findings are
+    scored by the same rules a non-Microsoft provider would face: where
+    Microsoft operates no datacentre in the organisation's country, the report
+    says so and scores the resulting exposure in full. Where closing a finding
+    would require an additional Microsoft licence or service, the
+    recommendation says so explicitly.
+
+pillars:
+  # ------------------------------------------------------------------
+  - code: SOV-RESIDENCY
+    name: Data residency and localisation
+    description: >
+      Where data is stored, and where the platform copies it afterwards.
+      Residency is most often broken by a default replication setting nobody
+      chose, not by where a resource was created.
+    weight: 1.5
+    order: 1
+    controls:
+      - code: SV-RS-01
+        name: Azure resources are hosted in-country
+        intent: Workloads run in the organisation's own country where a region exists.
+        weight: 1.5
+        evidence_source: collector
+        collector_key: azure.resource_regions
+        user_impact: medium
+        implementation_cost: high
+        remediation: >
+          Record which data categories each out-of-country workload holds, and
+          the transfer basis for each. Where an in-country or approved region
+          exists, plan migration for regulated data first.
+        canonical_mappings:
+          - canonical: SOV-003
+            confidence: exact
+          - canonical: DATA-010
+            confidence: partial
+        scoring_rules:
+          - expression: total_resources > 0 and outside_home_country_pct >= 50
+            score: 30
+            severity: high
+            finding_text: >
+              {resources_outside_home_country} of {total_resources} Azure
+              resources ({outside_home_country_pct}%) are hosted outside
+              {home_country}.
+          - expression: total_resources > 0 and outside_home_country_pct > 0
+            score: 60
+            severity: medium
+            finding_text: >
+              {resources_outside_home_country} of {total_resources} Azure
+              resources ({outside_home_country_pct}%) are hosted outside
+              {home_country}.
+
+      - code: SV-RS-02
+        name: Storage does not replicate across a border
+        intent: Geo-redundant storage stays within the country it was created in.
+        weight: 2.0
+        evidence_source: collector
+        collector_key: azure.storage_replication
+        user_impact: low
+        implementation_cost: low
+        remediation: >
+          Change cross-border accounts to LRS or ZRS, or to a geo-replicated SKU
+          whose paired region is in the same country, after confirming the
+          resilience requirement can be met another way.
+        canonical_mappings:
+          - canonical: SOV-004
+            confidence: exact
+          - canonical: DATA-011
+            confidence: exact
+        scoring_rules:
+          - expression: cross_border_replicated > 0
+            score: 0
+            severity: high
+            finding_text: >
+              {cross_border_replicated} of {total_accounts} storage accounts
+              replicate to a paired region in another country. Every write is
+              copied across the border.
+
+      - code: SV-RS-03
+        name: SQL backups and replicas stay in-country
+        intent: Database backups and failover copies do not leave the country.
+        weight: 1.5
+        evidence_source: collector
+        collector_key: azure.sql_residency
+        user_impact: low
+        implementation_cost: low
+        remediation: >
+          Set backup storage redundancy to Local or Zone on each listed
+          database, and place failover partners in the same country.
+        canonical_mappings:
+          - canonical: SOV-004
+            confidence: exact
+          - canonical: SOV-007
+            confidence: partial
+        scoring_rules:
+          - expression: cross_border_backup_count > 0 or cross_border_replica_count > 0
+            score: 0
+            severity: high
+            finding_text: >
+              SQL data crosses a border: {cross_border_backup_count} databases
+              keep geo-redundant backups in another country
+              ({cross_border_backups}), and {cross_border_replica_count}
+              failover replicas sit abroad ({cross_border_replicas}).
+
+      - code: SV-RS-04
+        name: Backup vaults do not copy across a border
+        intent: Backups are held where the source data is allowed to be.
+        weight: 1.0
+        evidence_source: collector
+        collector_key: azure.backup_residency
+        user_impact: low
+        implementation_cost: medium
+        remediation: >
+          Use locally or zone-redundant vaults, or vaults whose paired region is
+          in the same country. Vault redundancy is fixed once items are
+          protected, so this means a new vault.
+        canonical_mappings:
+          - canonical: SOV-007
+            confidence: exact
+        scoring_rules:
+          - expression: cross_border_vault_count > 0
+            score: 10
+            severity: high
+            finding_text: >
+              {cross_border_vault_count} of {vault_count} backup vaults are
+              geo-redundant to another country: {cross_border_vaults}.
+
+      - code: SV-RS-05
+        name: Microsoft 365 data location is confirmed acceptable
+        intent: >
+          The geography holding mail, files and Teams data is known and has been
+          accepted for the data categories involved.
+        weight: 1.5
+        evidence_source: assertion
+        collector_key: assertion.m365_data_location
+        assertion_prompt: >
+          From the Microsoft 365 admin centre (Settings › Org settings ›
+          Organization profile › Data location), record the geography for each
+          service, and whether it is acceptable for the organisation's data.
+        user_impact: low
+        implementation_cost: high
+        canonical_mappings:
+          - canonical: SOV-001
+            confidence: exact
+        scoring_rules:
+          - expression: is_no
+            score: 20
+            severity: high
+            finding_text: >
+              Microsoft 365 data is stored in a geography the organisation has
+              not accepted. Stated: {detail}
+          - expression: is_unknown
+            score: 0
+            severity: medium
+            outcome: investigate
+            finding_text: Microsoft 365 data location has not been confirmed.
+
+  # ------------------------------------------------------------------
+  - code: SOV-JURISDICTION
+    name: Jurisdictional exposure
+    description: >
+      Whose law can reach the data. Includes the contractual instruments that
+      govern a processor and the provider's own home jurisdiction.
+    weight: 1.0
+    order: 2
+    controls:
+      - code: SV-JR-01
+        name: Tenant is registered in the organisation's country
+        intent: The tenant's registered country matches the legal entity it serves.
+        weight: 0.5
+        evidence_source: collector
+        collector_key: graph.organization
+        user_impact: low
+        implementation_cost: high
+        remediation: >
+          Confirm why the tenant is registered elsewhere; the registered country
+          is fixed at creation and changing it means a tenant migration.
+        canonical_mappings:
+          - canonical: SOV-006
+            confidence: partial
+        scoring_rules:
+          - expression: home_country and not registered_in_home_country
+            score: 60
+            severity: low
+            finding_text: >
+              The tenant is registered in {country_code}, not {home_country}.
+
+      - code: SV-JR-02
+        name: Foreign legal reach over the provider is assessed
+        intent: >
+          The organisation has knowingly assessed and accepted that its
+          providers' home jurisdictions may compel disclosure.
+        weight: 1.0
+        evidence_source: assertion
+        collector_key: assertion.foreign_reach_assessed
+        assertion_prompt: >
+          Has the organisation (risk owner or board) documented and accepted the
+          exposure to foreign legal process over its cloud providers?
+        user_impact: low
+        implementation_cost: medium
+        canonical_mappings:
+          - canonical: SOV-033
+            confidence: exact
+        scoring_rules:
+          - expression: is_no
+            score: 30
+            severity: medium
+            finding_text: Foreign legal reach over the organisation's providers has not been assessed.
+          - expression: is_unknown
+            score: 0
+            severity: medium
+            outcome: investigate
+            finding_text: Whether foreign legal reach has been assessed is not known.
+
+      - code: SV-JR-03
+        name: Cross-border transfer basis is documented
+        intent: Each transfer out of the country has a recorded legal basis and safeguards.
+        weight: 1.5
+        evidence_source: assertion
+        collector_key: assertion.transfer_safeguards
+        assertion_prompt: >
+          For data held or processed outside the country, is the legal basis
+          for transfer and the safeguards relied on documented?
+        user_impact: low
+        implementation_cost: medium
+        canonical_mappings:
+          - canonical: SOV-032
+            confidence: exact
+        scoring_rules:
+          - expression: is_no
+            score: 10
+            severity: high
+            finding_text: >
+              Data leaves the country without a documented transfer basis.
+              Stated: {detail}
+          - expression: is_unknown
+            score: 0
+            severity: high
+            outcome: investigate
+            finding_text: The basis for cross-border transfer has not been established.
+
+      - code: SV-JR-04
+        name: Data processing agreements are signed
+        intent: Each major processor is bound by a data processing agreement.
+        weight: 1.0
+        evidence_source: assertion
+        collector_key: assertion.dpa_signed
+        assertion_prompt: Is a DPA in place with each major processor, including Microsoft?
+        user_impact: low
+        implementation_cost: low
+        canonical_mappings:
+          - canonical: SOV-021
+            confidence: exact
+        scoring_rules:
+          - expression: is_no
+            score: 20
+            severity: high
+            finding_text: "Processors operate without a signed DPA. Stated: {detail}"
+          - expression: is_unknown
+            score: 0
+            severity: medium
+            outcome: investigate
+            finding_text: Whether DPAs are in place is not known.
+
+      - code: SV-JR-05
+        name: Sub-processors are known
+        intent: The organisation holds and reviews its processors' sub-processor lists.
+        weight: 0.5
+        evidence_source: assertion
+        collector_key: assertion.subprocessor_list
+        assertion_prompt: Has the organisation obtained and reviewed each processor's sub-processor list?
+        user_impact: low
+        implementation_cost: low
+        canonical_mappings:
+          - canonical: SOV-022
+            confidence: exact
+        scoring_rules:
+          - expression: is_no
+            score: 50
+            severity: medium
+            finding_text: Sub-processor lists have not been obtained.
+          - expression: is_unknown
+            score: 0
+            severity: low
+            outcome: investigate
+            finding_text: Whether sub-processor lists are held is not known.
+
+      - code: SV-JR-06
+        name: Registered with the data protection regulator
+        intent: The organisation's registration with the national regulator is current.
+        weight: 1.0
+        evidence_source: assertion
+        collector_key: assertion.regulator_registration
+        assertion_prompt: >
+          Is the organisation registered with the national data protection
+          regulator, and is the registration current? Record the reference.
+        user_impact: low
+        implementation_cost: low
+        canonical_mappings:
+          - canonical: SOV-024
+            confidence: exact
+        scoring_rules:
+          - expression: is_no
+            score: 10
+            severity: high
+            finding_text: The organisation is not registered with the data protection regulator.
+          - expression: is_unknown
+            score: 0
+            severity: medium
+            outcome: investigate
+            finding_text: Registration with the data protection regulator has not been confirmed.
+
+      - code: SV-JR-07
+        name: A Data Protection Officer is named
+        intent: Accountability for data protection rests with a named person.
+        weight: 0.5
+        evidence_source: assertion
+        collector_key: assertion.dpo_named
+        assertion_prompt: Is a Data Protection Officer formally designated? Record the name.
+        user_impact: low
+        implementation_cost: low
+        canonical_mappings:
+          - canonical: SOV-025
+            confidence: exact
+        scoring_rules:
+          - expression: is_no
+            score: 40
+            severity: medium
+            finding_text: No Data Protection Officer is designated.
+          - expression: is_unknown
+            score: 0
+            severity: low
+            outcome: investigate
+            finding_text: Whether a Data Protection Officer is designated is not known.
+
+      - code: SV-JR-08
+        name: Legal entity and controller are recorded
+        intent: It is clear which legal entity is the controller for which data.
+        weight: 0.5
+        evidence_source: assertion
+        collector_key: assertion.legal_entity
+        assertion_prompt: Which legal entity is the data controller, and is this recorded?
+        user_impact: low
+        implementation_cost: low
+        canonical_mappings:
+          - canonical: SOV-026
+            confidence: exact
+        scoring_rules:
+          - expression: is_no
+            score: 50
+            severity: medium
+            finding_text: The data controller designation is not recorded.
+          - expression: is_unknown
+            score: 0
+            severity: low
+            outcome: investigate
+            finding_text: The data controller designation has not been confirmed.
+
+      - code: SV-JR-09
+        name: Provider access to content requires approval
+        intent: >
+          Customer Lockbox: a Microsoft engineer cannot open customer content
+          without the organisation's explicit approval.
+        weight: 1.0
+        evidence_source: collector
+        collector_key: exchange.provider_controls
+        user_impact: low
+        implementation_cost: low
+        minimum_licence: Customer Lockbox (Microsoft 365 E5 or add-on)
+        licence_service_plans: [LOCKBOX_ENTERPRISE]
+        remediation: >
+          Turn on Customer Lockbox requests in the Microsoft 365 admin centre
+          and name the approvers.
+        canonical_mappings:
+          - canonical: SOV-030
+            confidence: exact
+        scoring_rules:
+          - expression: not customer_lockbox_enabled
+            score: 20
+            severity: high
+            finding_text: >
+              Customer Lockbox is licensed but off. Microsoft support access to
+              content does not require the organisation's approval.
+
+  # ------------------------------------------------------------------
+  - code: SOV-IDENTITY
+    name: Identity and access sovereignty
+    description: >
+      Who holds the keys to the tenant, where they are when they use them, and
+      which outside organisations hold administrative access.
+    weight: 1.5
+    order: 3
+    controls:
+      - code: SV-ID-01
+        name: Administrators sign in from the home country
+        intent: Privileged access is exercised from where the organisation operates.
+        weight: 1.5
+        evidence_source: collector
+        collector_key: entra.privileged_signin_geo
+        user_impact: low
+        implementation_cost: medium
+        minimum_licence: Microsoft Entra ID P1
+        licence_service_plans: [AAD_PREMIUM, AAD_PREMIUM_P2]
+        remediation: >
+          Identify each foreign administrator sign-in. Where administration is
+          outsourced abroad, record it; otherwise restrict privileged roles to
+          in-country named locations with Conditional Access.
+        canonical_mappings:
+          - canonical: SOV-010
+            confidence: exact
+          - canonical: IAM-006
+            confidence: exact
+        scoring_rules:
+          - expression: sign_ins_examined == 0
+            score: 0
+            severity: medium
+            outcome: investigate
+            finding_text: >
+              No administrator sign-ins were available to examine. Confirm sign-in
+              log retention and the privileged population.
+          - expression: foreign_sign_in_pct > 25
+            score: 20
+            severity: high
+            finding_text: >
+              {foreign_sign_in_pct}% of {sign_ins_examined} administrator
+              sign-ins examined came from outside {home_country}
+              ({distinct_countries} countries).
+          - expression: foreign_sign_in_pct > 0
+            score: 60
+            severity: medium
+            finding_text: >
+              {foreign_sign_in_pct}% of {sign_ins_examined} administrator
+              sign-ins examined came from outside {home_country}.
+
+      - code: SV-ID-02
+        name: No guest holds a privileged role
+        intent: No administrator is governed by another organisation's directory.
+        weight: 1.0
+        evidence_source: collector
+        collector_key: graph.directory_roles
+        user_impact: low
+        implementation_cost: medium
+        remediation: Replace guest administrators with member accounts, or GDAP for partners.
+        canonical_mappings:
+          - canonical: SOV-031
+            confidence: partial
+        scoring_rules:
+          - expression: guest_privileged_count > 0
+            score: 0
+            severity: high
+            finding_text: >
+              {guest_privileged_count} guest accounts hold privileged roles:
+              {guest_privileged_users}.
+
+      - code: SV-ID-03
+        name: Service-provider administrative access is known
+        intent: Every partner holding delegated administration is identified and justified.
+        weight: 1.0
+        evidence_source: collector
+        collector_key: entra.cross_tenant_access
+        user_impact: low
+        implementation_cost: low
+        remediation: >
+          Review each partner relationship in the admin centre: remove legacy
+          DAP, and confirm GDAP roles are least-privilege and time-bound.
+        canonical_mappings:
+          - canonical: SOV-031
+            confidence: exact
+        scoring_rules:
+          - expression: service_provider_count > 0
+            score: 50
+            severity: medium
+            outcome: investigate
+            finding_text: >
+              {service_provider_count} service-provider tenants hold a
+              cross-tenant relationship. Confirm each one's roles and location.
+
+      - code: SV-ID-04
+        name: Third-party data access is inventoried
+        intent: Applications with organisation-wide access to mail and files are known.
+        weight: 1.0
+        evidence_source: collector
+        collector_key: entra.oauth_grants
+        user_impact: low
+        implementation_cost: medium
+        remediation: Review each tenant-wide grant's publisher, location and need.
+        canonical_mappings:
+          - canonical: SOV-009
+            confidence: exact
+        scoring_rules:
+          - expression: tenant_wide_high_impact_count > 0
+            score: 50
+            severity: medium
+            outcome: investigate
+            finding_text: >
+              {tenant_wide_high_impact_count} third-party applications hold
+              organisation-wide access to mail, files or the directory.
+
+      - code: SV-ID-05
+        name: Identity federation is understood
+        intent: Where authentication is delegated to another identity provider, its location is known.
+        weight: 0.5
+        evidence_source: collector
+        collector_key: graph.domains
+        user_impact: low
+        implementation_cost: low
+        remediation: Record each federated domain's identity provider and where it is hosted.
+        canonical_mappings:
+          - canonical: SOV-006
+            confidence: exact
+        scoring_rules:
+          - expression: has_federation
+            score: 70
+            severity: low
+            outcome: investigate
+            finding_text: >
+              {federated_count} domains federate authentication to another
+              identity provider: {federated_domains}.
+
+      - code: SV-ID-06
+        name: Emergency access is held in-country
+        intent: The break-glass accounts are controlled by people under the organisation's own law.
+        weight: 1.0
+        evidence_source: assertion
+        collector_key: assertion.break_glass_in_country
+        assertion_prompt: >
+          Are the emergency access (break-glass) accounts, and their credentials,
+          held by staff located in-country?
+        user_impact: low
+        implementation_cost: low
+        canonical_mappings:
+          - canonical: SOV-035
+            confidence: exact
+        scoring_rules:
+          - expression: is_no
+            score: 30
+            severity: high
+            finding_text: "Emergency access is held outside the country. Stated: {detail}"
+          - expression: is_unknown
+            score: 0
+            severity: medium
+            outcome: investigate
+            finding_text: Who holds emergency access, and where, is not known.
+
+  # ------------------------------------------------------------------
+  - code: SOV-INFRA
+    name: Infrastructure, keys and supply chain
+    description: >
+      Who controls encryption keys, where they are held, and the physical and
+      network paths the organisation depends on.
+    weight: 1.0
+    order: 4
+    controls:
+      - code: SV-IN-01
+        name: Storage is encrypted with customer-managed keys
+        intent: The organisation, not only the provider, controls the keys to its data.
+        weight: 1.0
+        evidence_source: collector
+        collector_key: azure.storage_encryption
+        user_impact: low
+        implementation_cost: medium
+        remediation: >
+          Move storage holding regulated data to customer-managed keys in a Key
+          Vault the organisation controls.
+        canonical_mappings:
+          - canonical: SOV-012
+            confidence: exact
+          - canonical: DATA-021
+            confidence: partial
+        scoring_rules:
+          - expression: total_accounts > 0 and cmk_coverage_pct == 0
+            score: 40
+            severity: medium
+            finding_text: >
+              None of {total_accounts} storage accounts uses a customer-managed
+              key; all keys are held by the platform.
+          - expression: total_accounts > 0 and cmk_coverage_pct < 50
+            score: 70
+            severity: low
+            finding_text: >
+              {cmk_coverage_pct}% of storage accounts use customer-managed keys.
+
+      - code: SV-IN-02
+        name: Key Vaults are held in-country
+        intent: The keys themselves sit in the organisation's jurisdiction.
+        weight: 1.0
+        evidence_source: collector
+        collector_key: azure.keyvault
+        user_impact: low
+        implementation_cost: medium
+        remediation: >
+          Where an in-country region exists, hold keys for regulated data there;
+          otherwise record the key location as part of the transfer basis.
+        canonical_mappings:
+          - canonical: SOV-012
+            confidence: partial
+        scoring_rules:
+          - expression: vaults_outside_home_country > 0
+            score: 60
+            severity: medium
+            finding_text: >
+              {vaults_outside_home_country} of {vault_count} Key Vaults are
+              outside {home_country}: {vaults_outside_home_country_names}.
+
+      - code: SV-IN-03
+        name: Keys cannot be permanently destroyed by accident
+        intent: Purge protection stops a deleted vault taking its keys with it.
+        weight: 0.5
+        evidence_source: collector
+        collector_key: azure.keyvault
+        user_impact: low
+        implementation_cost: low
+        remediation: Enable purge protection on every Key Vault holding encryption keys.
+        canonical_mappings:
+          - canonical: DATA-021
+            confidence: exact
+        scoring_rules:
+          - expression: without_purge_protection > 0
+            score: 50
+            severity: medium
+            finding_text: >
+              {without_purge_protection} of {vault_count} Key Vaults lack purge
+              protection.
+
+      - code: SV-IN-04
+        name: Microsoft 365 content is encrypted under customer keys
+        intent: Customer Key or Double Key Encryption protects the most sensitive content.
+        weight: 0.75
+        evidence_source: collector
+        collector_key: exchange.provider_controls
+        user_impact: low
+        implementation_cost: high
+        remediation: >
+          For regulated content, assess Customer Key (service-level) or Double
+          Key Encryption (content Microsoft cannot decrypt).
+        canonical_mappings:
+          - canonical: SOV-012
+            confidence: partial
+        scoring_rules:
+          - expression: not customer_key_available
+            score: 0
+            severity: low
+            outcome: investigate
+            finding_text: >
+              Customer Key could not be read — typically not licensed. Record
+              whether customer-held keys are required for this data.
+          - expression: customer_key_policy_count == 0
+            score: 70
+            severity: low
+            finding_text: No Customer Key data encryption policy is in use.
+
+      - code: SV-IN-05
+        name: Double Key Encryption is available for the most sensitive data
+        intent: Some content is encrypted so that the provider cannot decrypt it.
+        weight: 0.5
+        evidence_source: collector
+        collector_key: purview.sensitivity_labels
+        user_impact: medium
+        implementation_cost: high
+        remediation: >
+          Where the data warrants it, deploy a DKE key service the organisation
+          hosts and publish a DKE label for that category only.
+        canonical_mappings:
+          - canonical: SOV-012
+            confidence: partial
+        scoring_rules:
+          - expression: active_count > 0 and dke_label_count == 0
+            score: 80
+            severity: low
+            finding_text: No sensitivity label uses Double Key Encryption.
+
+      - code: SV-IN-06
+        name: Private connectivity paths are known
+        intent: Where traffic enters the provider's network is a recorded fact.
+        weight: 0.5
+        evidence_source: collector
+        collector_key: azure.connectivity
+        user_impact: low
+        implementation_cost: low
+        remediation: Record each circuit's peering location and the country it sits in.
+        canonical_mappings:
+          - canonical: NET-003
+            confidence: partial
+        scoring_rules:
+          - expression: expressroute_count > 0
+            score: 80
+            severity: low
+            outcome: investigate
+            finding_text: >
+              {expressroute_count} ExpressRoute circuits peer at
+              {peering_locations}. Confirm the country of each peering location.
+
+      - code: SV-IN-07
+        name: On-premises facility locations are recorded
+        intent: Data held outside the cloud is part of the same residency picture.
+        weight: 0.5
+        evidence_source: assertion
+        collector_key: assertion.onprem_locations
+        assertion_prompt: Where are the organisation's own data centres and server rooms?
+        user_impact: low
+        implementation_cost: low
+        canonical_mappings:
+          - canonical: SOV-003
+            confidence: partial
+        scoring_rules:
+          - expression: is_no
+            score: 60
+            severity: low
+            finding_text: On-premises facility locations are not recorded.
+          - expression: is_unknown
+            score: 0
+            severity: low
+            outcome: investigate
+            finding_text: On-premises facility locations are not known.
+
+  # ------------------------------------------------------------------
+  - code: SOV-EXIT
+    name: Operational autonomy and exit
+    description: >
+      Whether the organisation could leave a provider, or survive its
+      withdrawal, on its own terms.
+    weight: 1.0
+    order: 5
+    controls:
+      - code: SV-EX-01
+        name: Contractual exit rights are established
+        intent: Exit terms and notice periods are known before they are needed.
+        weight: 1.0
+        evidence_source: assertion
+        collector_key: assertion.exit_rights
+        assertion_prompt: >
+          Are contractual exit rights, notice periods and data return terms
+          documented for each major cloud provider?
+        user_impact: low
+        implementation_cost: low
+        canonical_mappings:
+          - canonical: SOV-020
+            confidence: exact
+        scoring_rules:
+          - expression: is_no
+            score: 30
+            severity: medium
+            finding_text: Exit rights and notice periods are not established.
+          - expression: is_unknown
+            score: 0
+            severity: medium
+            outcome: investigate
+            finding_text: Contractual exit rights are not known.
+
+      - code: SV-EX-02
+        name: Data export has been tested
+        intent: The organisation has proved it can take its data out at volume.
+        weight: 1.0
+        evidence_source: assertion
+        collector_key: assertion.data_export_tested
+        assertion_prompt: >
+          Has a bulk export of Microsoft 365 content and Azure data been tested,
+          and how long did it take?
+        user_impact: low
+        implementation_cost: medium
+        canonical_mappings:
+          - canonical: SOV-034
+            confidence: exact
+        scoring_rules:
+          - expression: is_no
+            score: 40
+            severity: medium
+            finding_text: Bulk data export has never been tested.
+          - expression: is_unknown
+            score: 0
+            severity: low
+            outcome: investigate
+            finding_text: Whether data export has been tested is not known.
+
+      - code: SV-EX-03
+        name: Continuity plan covers provider withdrawal
+        intent: The business can operate if a cloud provider withdraws service.
+        weight: 1.0
+        evidence_source: assertion
+        collector_key: assertion.bcp_cloud_exit
+        assertion_prompt: >
+          Does the business continuity plan cover the withdrawal or suspension
+          of a major cloud provider's service?
+        user_impact: low
+        implementation_cost: medium
+        canonical_mappings:
+          - canonical: SOV-027
+            confidence: exact
+        scoring_rules:
+          - expression: is_no
+            score: 30
+            severity: medium
+            finding_text: Business continuity planning does not cover provider withdrawal.
+          - expression: is_unknown
+            score: 0
+            severity: low
+            outcome: investigate
+            finding_text: Whether continuity planning covers provider withdrawal is not known.
+
+  # ------------------------------------------------------------------
+  - code: SOV-AI
+    name: AI and data governance
+    description: >
+      Where AI services process prompts and data, and whether that has been
+      assessed before it became business as usual.
+    weight: 1.0
+    order: 6
+    controls:
+      - code: SV-AI-01
+        name: AI model deployments process data regionally
+        intent: Prompts and completions are processed in a known region, not anywhere.
+        weight: 1.5
+        evidence_source: collector
+        collector_key: azure.ai_residency
+        user_impact: low
+        implementation_cost: low
+        remediation: >
+          Redeploy models on a regional (Standard) deployment type in an
+          approved region, or record the global processing in the transfer basis.
+        canonical_mappings:
+          - canonical: AI-002
+            confidence: exact
+        scoring_rules:
+          - expression: global_deployment_count > 0
+            score: 20
+            severity: high
+            finding_text: >
+              {global_deployment_count} model deployments use a Global deployment
+              type, which does not pin processing to the resource's region:
+              {global_deployments}.
+          - expression: data_zone_deployment_count > 0
+            score: 60
+            severity: medium
+            finding_text: >
+              {data_zone_deployment_count} deployments process within a
+              multi-country data zone rather than a single region.
+
+      - code: SV-AI-02
+        name: AI services are hosted in an approved location
+        intent: The AI resources themselves sit where the organisation intends.
+        weight: 1.0
+        evidence_source: collector
+        collector_key: azure.ai_residency
+        user_impact: low
+        implementation_cost: medium
+        remediation: Record or relocate each AI resource hosted outside the country.
+        canonical_mappings:
+          - canonical: AI-002
+            confidence: partial
+        scoring_rules:
+          - expression: accounts_outside_home_country > 0
+            score: 60
+            severity: medium
+            finding_text: >
+              {accounts_outside_home_country} of {account_count} Azure AI
+              resources are outside {home_country} (in: {account_countries}).
+
+      - code: SV-AI-03
+        name: Power Platform environments are in approved geographies
+        intent: Apps, flows, Dataverse and Copilot Studio agents live where intended.
+        weight: 1.0
+        evidence_source: collector
+        collector_key: power.environments
+        user_impact: medium
+        implementation_cost: high
+        remediation: >
+          Restrict environment creation to administrators, set the default
+          geography, and plan moves for environments holding regulated data.
+        canonical_mappings:
+          - canonical: SOV-003
+            confidence: partial
+          - canonical: AI-002
+            confidence: partial
+        scoring_rules:
+          - expression: dataverse_outside_home_country > 0
+            score: 30
+            severity: high
+            finding_text: >
+              {dataverse_outside_home_country} environments with Dataverse
+              databases are outside {home_country} (geographies:
+              {geographies}).
+          - expression: environments_outside_home_country > 0
+            score: 70
+            severity: low
+            finding_text: >
+              {environments_outside_home_country} of {environment_count}
+              Power Platform environments are outside {home_country}.
+
+      - code: SV-AI-04
+        name: AI processing terms have been reviewed
+        intent: Copilot and AI service data-processing and residency terms are understood.
+        weight: 1.0
+        evidence_source: assertion
+        collector_key: assertion.ai_terms_reviewed
+        assertion_prompt: >
+          Have the data-processing, residency and training-data terms for
+          Microsoft 365 Copilot and any Azure AI services been reviewed against
+          the organisation's obligations?
+        user_impact: low
+        implementation_cost: low
+        canonical_mappings:
+          - canonical: AI-002
+            confidence: partial
+        scoring_rules:
+          - expression: is_no
+            score: 30
+            severity: medium
+            finding_text: AI service processing terms have not been reviewed.
+          - expression: is_unknown
+            score: 0
+            severity: medium
+            outcome: investigate
+            finding_text: Whether AI processing terms have been reviewed is not known.
+
+      - code: SV-AI-05
+        name: A DPIA covers AI deployment
+        intent: The privacy impact of Copilot and AI services was assessed before rollout.
+        weight: 1.0
+        evidence_source: assertion
+        collector_key: assertion.dpia_performed
+        assertion_prompt: Has a DPIA been performed for the Copilot or AI deployment?
+        user_impact: low
+        implementation_cost: medium
+        canonical_mappings:
+          - canonical: SOV-023
+            confidence: exact
+        scoring_rules:
+          - expression: is_no
+            score: 20
+            severity: high
+            finding_text: No DPIA has been performed for the AI deployment.
+          - expression: is_unknown
+            score: 0
+            severity: medium
+            outcome: investigate
+            finding_text: Whether a DPIA covers the AI deployment is not known.

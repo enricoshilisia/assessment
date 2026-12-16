@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+{% block title %}Collection runs{% endblock %}
+
+{% block content %}
+<h1 class="text-2xl font-semibold text-neutral-grey14">Collection runs</h1>
+
+<div class="mt-6 overflow-hidden card">
+  <table class="table-base">
+    <thead class="table-head">
+      <tr>
+        <th class="px-4 py-3">Run</th><th class="px-4 py-3">Customer</th>
+        <th class="px-4 py-3">Tenant</th><th class="px-4 py-3">Status</th>
+        <th class="px-4 py-3">Triggered by</th><th class="px-4 py-3 text-right">Started</th>
+      </tr>
+    </thead>
+    <tbody class="divide-y divide-neutral-grey94">
+      {% for run in runs %}
+        <tr>
+          <td class="px-4 py-3">
+            <a href="{% url 'collectors:run_detail' run.pk %}"
+               class="text-brand-70 hover:underline">#{{ run.pk }}</a>
+          </td>
+          <td class="px-4 py-3">{{ run.tenant.customer.name }}</td>
+          <td class="px-4 py-3 text-neutral-grey38">{{ run.tenant.label }}</td>
+          <td class="px-4 py-3">
+            {% if run.status == "complete" %}<span class="chip-ok">Complete</span>
+            {% elif run.status == "partial" %}<span class="chip-medium">Partial</span>
+            {% elif run.status == "failed" %}<span class="chip-critical">Failed</span>
+            {% elif run.status == "stopped" %}<span class="chip-medium">Stopped</span>
+            {% elif run.status == "paused" %}<span class="chip-low">Paused</span>
+            {% else %}<span class="chip-info">{{ run.get_status_display }}</span>{% endif %}
+          </td>
+          <td class="px-4 py-3 text-neutral-grey38">{{ run.triggered_by }}</td>
+          <td class="px-4 py-3 text-right text-xs text-neutral-grey56">
+            {{ run.started_at|date:"j M Y H:i"|default:"—" }}
+          </td>
+        </tr>
+      {% empty %}
+        <tr><td colspan="6" class="px-4 py-12 text-center text-neutral-grey38">
+          No collection runs yet.
+        </td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}

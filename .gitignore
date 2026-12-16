@@ -1,0 +1,44 @@
+# Virtual environment
+cpvenv/
+.venv/
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Django
+db.sqlite3
+db.sqlite3-journal
+/staticfiles/
+/media/
+
+# Secrets — never commit. BUILD_PLAN §13.7
+.env
+*.pfx
+*.pem
+*.key
+
+# Collected client data is confidential (BUILD_PLAN §5.8, ASSESSMENT_RUNBOOK §5.7)
+/Reports/
+/evidence_archive/
+
+# Editors / OS
+.vscode/
+.idea/
+Thumbs.db
+.DS_Store
+
+# Vendored PowerShell modules for the Tier B sidecar (large, restorable)
+deploy/psmodules/
+
+# Node dependencies (restore with npm install)
+node_modules/
+
+# Vendored Power Platform module (large, restorable) and certificates
+deploy/psmodules-powerplatform/
+deploy/certs/

@@ -1,0 +1,48 @@
+{% comment %}
+HTMX fragment. Swapped in beneath the domain field as it is typed, so the
+resolved directory ID is visible before anything is saved.
+{% endcomment %}
+<div id="tenant-lookup" class="mt-2">
+  {% if state == "found" %}
+    <div class="flex items-start gap-2 rounded border border-status-success
+                bg-status-success-bg px-3 py-2 text-xs">
+      <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor"
+           class="mt-0.5 shrink-0 text-status-success" aria-hidden="true">
+        <path d="M8 1.5a6.5 6.5 0 100 13 6.5 6.5 0 000-13zm3.1 4.6l-3.6 4.5a.5.5 0 01-.74.04L4.7 8.6a.5.5 0 01.7-.72l1.7 1.66 3.24-4.06a.5.5 0 11.78.62z"/>
+      </svg>
+      <div>
+        <p class="font-semibold text-neutral-grey14">
+          {{ domain }} resolves to a Microsoft Entra tenant
+        </p>
+        <p class="mt-0.5 font-mono text-neutral-grey26">{{ tenant_id }}</p>
+        <p class="mt-1 text-neutral-grey38">
+          This is recorded automatically. Leave the directory ID field blank.
+        </p>
+      </div>
+    </div>
+  {% elif state == "not_found" %}
+    <div class="flex items-start gap-2 rounded border border-status-warning
+                bg-status-warning-bg px-3 py-2 text-xs">
+      <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor"
+           class="mt-0.5 shrink-0 text-status-warning" aria-hidden="true">
+        <path d="M8 1.5a6.5 6.5 0 100 13 6.5 6.5 0 000-13zM8 4a.5.5 0 01.5.5v4a.5.5 0 01-1 0v-4A.5.5 0 018 4zm0 7.6a.7.7 0 110-1.4.7.7 0 010 1.4z"/>
+      </svg>
+      <div>
+        <p class="font-semibold text-neutral-grey14">Not a Microsoft tenant</p>
+        <p class="mt-0.5 text-neutral-grey38">{{ message }}</p>
+        <p class="mt-1 text-neutral-grey38">
+          Try their email domain — a marketing website domain is often not on the
+          tenant.
+        </p>
+      </div>
+    </div>
+  {% elif state == "unavailable" %}
+    <p class="text-xs text-neutral-grey38">
+      {{ message }} You can enter the directory ID manually.
+    </p>
+  {% else %}
+    <p class="text-xs text-neutral-grey56">
+      Enter a domain and the directory ID will be looked up automatically.
+    </p>
+  {% endif %}
+</div>
